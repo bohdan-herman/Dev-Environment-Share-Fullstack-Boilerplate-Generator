@@ -1,9 +1,19 @@
-"""Sdílené fixtures pro testy backendu."""
+"""Sdílené fixtures pro testy backendu.
+
+Testy, které potřebují databázi, používají samostatnou testovací databázi
+(TEST_DATABASE_URL, výchozí devshare_test). Každý test běží v transakci,
+která se po jeho skončení vrátí zpět, takže testy se navzájem neovlivňují.
+"""
+
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.core.database import get_db
 from app.main import create_app
 
 
@@ -13,7 +23,42 @@ def settings() -> Settings:
     return Settings(_env_file=None, environment="test")
 
 
+@pytest.fixture(scope="session")
+def test_database_url() -> str:
+    """Adresa testovací databáze (z proměnné TEST_DATABASE_URL nebo .env)."""
+    return get_settings().test_database_url
+
+
+@pytest.fixture(scope="session")
+def db_engine(test_database_url: str) -> Iterator[Engine]:
+    """Jeden engine pro celou testovací session."""
+    engine = create_engine(test_database_url)
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
-def client(settings: Settings) -> TestClient:
-    """HTTP klient pro volání API bez spuštěného serveru."""
-    return TestClient(create_app(settings))
+def db_session(db_engine: Engine) -> Iterator[Session]:
+    """Session uvnitř transakce, která se po testu vrátí (rollback).
+
+    I volání session.commit() v testu potvrdí jen savepoint, takže data
+    po testu v databázi nezůstanou.
+    """
+    connection = db_engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    try:
+        yield session
+    finally:
+        session.close()
+        transaction.rollback()
+        connection.close()
+
+
+@pytest.fixture
+def client(settings: Settings, db_session: Session) -> Iterator[TestClient]:
+    """HTTP klient pro volání API, napojený na testovací databázi."""
+    app = create_app(settings)
+    app.dependency_overrides[get_db] = lambda: db_session
+    with TestClient(app) as test_client:
+        yield test_client

@@ -31,3 +31,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "N", "SIM"]
+
+[tool.ruff.lint.isort]
+# Složka backend/alembic (migrace) není balíček aplikace – "alembic" je knihovna.
+known-third-party = ["alembic"]
