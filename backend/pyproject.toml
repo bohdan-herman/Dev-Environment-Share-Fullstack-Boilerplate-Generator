@@ -7,6 +7,9 @@ dependencies = [
     "fastapi>=0.115,<1.0",
     "uvicorn[standard]>=0.32",
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +26,7 @@ addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["alembic/versions"]
 target-version = "py312"
 
 [tool.ruff.lint]

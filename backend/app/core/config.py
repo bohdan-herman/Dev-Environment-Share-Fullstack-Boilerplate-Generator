@@ -1,15 +1,24 @@
 """Konfigurace aplikace načítaná z proměnných prostředí a souboru .env."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     """Nastavení aplikace. Každou hodnotu lze přepsat proměnnou prostředí se stejným názvem."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Načítá se .env v kořeni repozitáře a případně backend/.env (ten má přednost).
+    model_config = SettingsConfigDict(
+        env_file=(ROOT_DIR / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     app_name: str = "Dev Environment Share"
     environment: Literal["development", "test", "production"] = "development"
@@ -17,6 +26,9 @@ class Settings(BaseSettings):
     api_prefix: str = "/api"
     # Adresy frontendu, které smí volat API z prohlížeče (CORS), zapisují se jako JSON seznam.
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare"
+    test_database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare_test"
 
 
 @lru_cache

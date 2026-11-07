@@ -1,9 +1,16 @@
 """Vstupní bod backendu – vytvoření FastAPI aplikace."""
 
-from fastapi import APIRouter, FastAPI
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.database import get_db
 
 health_router = APIRouter(tags=["health"])
 
@@ -12,6 +19,16 @@ health_router = APIRouter(tags=["health"])
 def health() -> dict[str, str]:
     """Ověření, že server běží."""
     return {"status": "ok"}
+
+
+@health_router.get("/health/db")
+def health_db(db: Annotated[Session, Depends(get_db)]) -> JSONResponse:
+    """Ověření, že server dosáhne na databázi."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return JSONResponse(status_code=503, content={"status": "error", "database": "nedostupná"})
+    return JSONResponse(content={"status": "ok", "database": "ok"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
