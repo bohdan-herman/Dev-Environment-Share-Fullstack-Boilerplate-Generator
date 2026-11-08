@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+
+/* Design tokeny a tmavý režim přibudou v etapě 23 (návrh designu). */
+
+body {
+  @apply min-h-screen bg-white text-slate-900 antialiased;
+}
