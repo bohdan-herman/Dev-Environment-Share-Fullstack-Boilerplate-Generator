@@ -1,0 +1,23 @@
+"""Seznam routerů všech modulů. Nový modul se do aplikace zapojí přidáním sem."""
+
+from fastapi import APIRouter
+
+from app.modules.auth.router import router as auth_router
+from app.modules.health.router import router as health_router
+from app.modules.projects.router import router as projects_router
+from app.modules.users.router import router as users_router
+
+MODULE_ROUTERS: list[APIRouter] = [
+    health_router,
+    auth_router,
+    users_router,
+    projects_router,
+]
+
+
+def build_api_router() -> APIRouter:
+    """Spojí routery všech modulů do jednoho routeru API."""
+    api_router = APIRouter()
+    for router in MODULE_ROUTERS:
+        api_router.include_router(router)
+    return api_router

@@ -12,7 +12,8 @@ from app.core.database import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Nevypínat loggery aplikace, když se migrace spouští uvnitř procesu (např. v testech).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Metadata všech modelů – podle nich Alembic generuje migrace (autogenerate).
 target_metadata = Base.metadata

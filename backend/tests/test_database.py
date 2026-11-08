@@ -42,7 +42,7 @@ def test_health_db_returns_503_when_database_is_unavailable(settings: Settings) 
     response = TestClient(app).get("/api/health/db")
 
     assert response.status_code == 503
-    assert response.json()["status"] == "error"
+    assert response.json()["error"]["code"] == "database_unavailable"
 
 
 def test_changes_are_rolled_back_after_test(db_session: Session, db_engine: Engine) -> None:
