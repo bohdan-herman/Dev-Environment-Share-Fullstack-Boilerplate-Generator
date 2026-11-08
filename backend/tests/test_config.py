@@ -6,7 +6,11 @@ from pydantic import ValidationError
 from app.core.config import Settings, get_settings
 
 
-def test_default_values() -> None:
+def test_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Výchozí hodnoty se ověřují bez vlivu proměnných prostředí (např. v CI).
+    for field in Settings.model_fields:
+        monkeypatch.delenv(field.upper(), raising=False)
+
     settings = Settings(_env_file=None)
 
     assert settings.environment == "development"
