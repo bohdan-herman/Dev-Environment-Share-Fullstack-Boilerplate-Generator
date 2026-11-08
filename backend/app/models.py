@@ -1,0 +1,10 @@
+"""Registr všech databázových modelů.
+
+Import tohoto modulu zaregistruje všechny tabulky v Base.metadata – používá ho
+Alembic (autogenerate) a testy. Každý nový model je potřeba přidat sem.
+"""
+
+from app.modules.projects.models import Project
+from app.modules.users.models import User
+
+__all__ = ["Project", "User"]

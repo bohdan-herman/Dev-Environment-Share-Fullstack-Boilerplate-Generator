@@ -4,15 +4,15 @@ from collections.abc import Iterator
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.core.config import BACKEND_DIR, Settings
+from app.core.config import Settings
 from app.core.database import Base, get_db
 from app.main import create_app
+from tests.conftest import alembic_config
 
 
 def test_session_uses_test_database(db_session: Session) -> None:
@@ -77,9 +77,28 @@ def empty_database(db_engine: Engine, test_database_url: str) -> Iterator[str]:
         admin.dispose()
 
 
+def _tables(database_url: str) -> set[str]:
+    engine = create_engine(database_url)
+    try:
+        return set(inspect(engine).get_table_names()) - {"alembic_version"}
+    finally:
+        engine.dispose()
+
+
 def test_alembic_upgrade_and_downgrade_on_empty_database(empty_database: str) -> None:
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
-    config.set_main_option("sqlalchemy.url", empty_database)
+    config = alembic_config(empty_database)
 
     command.upgrade(config, "head")
+    assert {"users", "projects"} <= _tables(empty_database)
+
     command.downgrade(config, "base")
+    assert _tables(empty_database) == set()
+
+    # Migrace musí jít aplikovat znovu i po vrácení.
+    command.upgrade(config, "head")
+    assert {"users", "projects"} <= _tables(empty_database)
+
+
+def test_models_match_migrations(db_engine: Engine, test_database_url: str) -> None:
+    """Modely a migrace jsou v souladu – v modelech není změna bez migrace."""
+    command.check(alembic_config(test_database_url))

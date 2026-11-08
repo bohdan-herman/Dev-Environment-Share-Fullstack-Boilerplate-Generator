@@ -8,11 +8,13 @@ která se po jeho skončení vrátí zpět, takže testy se navzájem neovlivňu
 from collections.abc import Iterator
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import BACKEND_DIR, Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
 
@@ -29,9 +31,17 @@ def test_database_url() -> str:
     return get_settings().test_database_url
 
 
+def alembic_config(database_url: str) -> Config:
+    """Konfigurace Alembicu namířená na zadanou databázi."""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", database_url)
+    return config
+
+
 @pytest.fixture(scope="session")
 def db_engine(test_database_url: str) -> Iterator[Engine]:
-    """Jeden engine pro celou testovací session."""
+    """Jeden engine pro celou testovací session; databáze se nejdřív zmigruje na head."""
+    command.upgrade(alembic_config(test_database_url), "head")
     engine = create_engine(test_database_url)
     yield engine
     engine.dispose()
