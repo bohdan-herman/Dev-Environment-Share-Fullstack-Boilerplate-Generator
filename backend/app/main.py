@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.models  # noqa: F401 – registrace všech databázových modelů (vztahy mezi nimi)
 from app.api import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers

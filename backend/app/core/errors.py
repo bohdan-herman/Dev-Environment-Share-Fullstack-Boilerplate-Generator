@@ -108,7 +108,11 @@ async def http_error_handler(_: Request, exc: Exception) -> JSONResponse:
 async def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
     details = [
-        {"field": ".".join(str(part) for part in err["loc"]), "message": err["msg"]}
+        {
+            "field": ".".join(str(part) for part in err["loc"]),
+            # Chyby z vlastních validátorů mají od Pydanticu prefix "Value error, ".
+            "message": err["msg"].removeprefix("Value error, "),
+        }
         for err in exc.errors()
     ]
     return error_response(422, "validation_error", "Neplatná vstupní data.", details)
