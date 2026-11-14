@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare"
     test_database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare_test"
+
+    # Náročnost bcrypt (2^n opakování). 12 je bezpečný výchozí stav,
+    # testy používají 4 kvůli rychlosti.
+    bcrypt_rounds: int = Field(default=12, ge=4, le=16)
 
 
 @lru_cache

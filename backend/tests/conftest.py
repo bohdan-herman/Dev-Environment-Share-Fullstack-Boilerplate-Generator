@@ -19,6 +19,12 @@ from app.core.database import get_db
 from app.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """V testech stačí nejnižší náročnost bcrypt – hashování je pak rychlé."""
+    monkeypatch.setattr(get_settings(), "bcrypt_rounds", 4)
+
+
 @pytest.fixture
 def settings() -> Settings:
     """Testovací nastavení nezávislé na lokálním souboru .env."""
