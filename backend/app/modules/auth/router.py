@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.auth import service
-from app.modules.auth.schemas import RegisterRequest
+from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse
 from app.modules.users.schemas import UserRead
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -25,3 +25,16 @@ def register(data: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> 
     """Zaregistruje nového uživatele."""
     user = service.register_user(db, data)
     return UserRead.model_validate(user)
+
+
+@router.post(
+    "/login",
+    responses={
+        401: {"description": "Nesprávný e-mail nebo heslo."},
+        403: {"description": "Účet je zablokovaný."},
+    },
+)
+def login(data: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> TokenResponse:
+    """Přihlásí uživatele a vrátí access token (JWT)."""
+    token = service.login(db, data)
+    return TokenResponse(access_token=token.token, expires_in=token.expires_in)

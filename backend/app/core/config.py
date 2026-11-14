@@ -2,13 +2,16 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent
+
+# Výchozí klíč pro vývoj. V produkci musí být nastaven vlastní (proměnná JWT_SECRET_KEY).
+DEV_JWT_SECRET = "dev-nebezpecny-klic-jen-pro-vyvoj-zmenit"
 
 
 class Settings(BaseSettings):
@@ -34,6 +37,20 @@ class Settings(BaseSettings):
     # Náročnost bcrypt (2^n opakování). 12 je bezpečný výchozí stav,
     # testy používají 4 kvůli rychlosti.
     bcrypt_rounds: int = Field(default=12, ge=4, le=16)
+
+    # Podepisování JWT tokenů.
+    jwt_secret_key: str = DEV_JWT_SECRET
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=24 * 60)
+
+    @model_validator(mode="after")
+    def check_production_secret(self) -> Self:
+        """V produkci nesmí zůstat výchozí ani příliš krátký tajný klíč."""
+        if self.environment == "production" and (
+            self.jwt_secret_key == DEV_JWT_SECRET or len(self.jwt_secret_key) < 32
+        ):
+            raise ValueError("V produkci nastavte JWT_SECRET_KEY (alespoň 32 znaků).")
+        return self
 
 
 @lru_cache

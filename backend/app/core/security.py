@@ -1,6 +1,11 @@
-"""Bezpečnost hesel – hashování (bcrypt) a pravidla pro sílu hesla."""
+"""Bezpečnost – hashování hesel (bcrypt), pravidla pro sílu hesla a JWT tokeny."""
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
+import jwt
 
 from app.core.config import get_settings
 
@@ -48,3 +53,34 @@ def validate_password_strength(password: str) -> str:
     if problems:
         raise ValueError(" ".join(problems))
     return password
+
+
+# --- JWT access token ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AccessToken:
+    """Vydaný access token a doba jeho platnosti v sekundách."""
+
+    token: str
+    expires_in: int
+
+
+def create_access_token(user_id: uuid.UUID, now: datetime | None = None) -> AccessToken:
+    """Vytvoří podepsaný krátkodobý access token pro uživatele.
+
+    Obsah (claims): sub = id uživatele, type = "access", iat = čas vydání,
+    exp = čas vypršení, jti = jedinečné id tokenu.
+    """
+    settings = get_settings()
+    issued_at = now or datetime.now(UTC)
+    lifetime = timedelta(minutes=settings.access_token_expire_minutes)
+    payload = {
+        "sub": str(user_id),
+        "type": "access",
+        "iat": issued_at,
+        "exp": issued_at + lifetime,
+        "jti": uuid.uuid4().hex,
+    }
+    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return AccessToken(token=token, expires_in=int(lifetime.total_seconds()))

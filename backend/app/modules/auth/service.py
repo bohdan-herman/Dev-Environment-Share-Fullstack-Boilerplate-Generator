@@ -1,13 +1,17 @@
-"""Logika modulu auth – registrace uživatele."""
+"""Logika modulu auth – registrace a přihlášení uživatele."""
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import ConflictError
-from app.core.security import hash_password
-from app.modules.auth.schemas import RegisterRequest
+from app.core.errors import ConflictError, ForbiddenError, UnauthorizedError
+from app.core.security import AccessToken, create_access_token, hash_password, verify_password
+from app.modules.auth.schemas import LoginRequest, RegisterRequest
 from app.modules.users import service as users_service
 from app.modules.users.models import User
+
+# Hash náhodného hesla – ověřuje se proti němu, když uživatel neexistuje, aby odpověď
+# trvala stejně dlouho a podle času nešlo poznat, zda je e-mail zaregistrovaný.
+_DUMMY_HASH = hash_password("neexistujici-uzivatel-1")
 
 
 def email_taken() -> ConflictError:
@@ -50,3 +54,30 @@ def register_user(db: Session, data: RegisterRequest) -> User:
         raise username_taken() from exc
     db.refresh(user)
     return user
+
+
+def invalid_credentials() -> UnauthorizedError:
+    return UnauthorizedError("Nesprávný e-mail nebo heslo.", code="invalid_credentials")
+
+
+def authenticate(db: Session, data: LoginRequest) -> User:
+    """Ověří přihlašovací údaje a vrátí uživatele.
+
+    Pro neexistující e-mail i špatné heslo vyhodí stejnou chybu, aby nešlo zjistit,
+    které e-maily jsou zaregistrované. Zablokovaný účet se prozradí jen se správným heslem.
+    """
+    user = users_service.get_by_email(db, data.email)
+    if user is None:
+        verify_password(data.password, _DUMMY_HASH)
+        raise invalid_credentials()
+    if not verify_password(data.password, user.password_hash):
+        raise invalid_credentials()
+    if not user.is_active:
+        raise ForbiddenError("Účet je zablokovaný.", code="account_disabled")
+    return user
+
+
+def login(db: Session, data: LoginRequest) -> AccessToken:
+    """Přihlásí uživatele a vydá access token."""
+    user = authenticate(db, data)
+    return create_access_token(user.id)

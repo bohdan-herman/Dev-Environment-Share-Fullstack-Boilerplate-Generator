@@ -46,3 +46,22 @@ class RegisterRequest(BaseModel):
             "examples": [{"email": "jan@example.cz", "username": "jan", "password": "Heslo123"}]
         }
     }
+
+
+class LoginRequest(BaseModel):
+    """Přihlašovací údaje. E-mail se neověřuje formátem – špatné údaje vrátí vždy stejnou chybu."""
+
+    email: Annotated[str, Field(min_length=1, max_length=255), BeforeValidator(_strip)]
+    password: Annotated[str, Field(min_length=1, max_length=255)]
+
+    model_config = {
+        "json_schema_extra": {"examples": [{"email": "jan@example.cz", "password": "Heslo123"}]}
+    }
+
+
+class TokenResponse(BaseModel):
+    """Odpověď po úspěšném přihlášení."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(description="Platnost access tokenu v sekundách.")
