@@ -26,6 +26,8 @@ class AppError(Exception):
     status_code: int = 400
     code: str = "bad_request"
     message: str = "Požadavek nelze zpracovat."
+    # Doplňující HTTP hlavičky odpovědi (např. WWW-Authenticate u chyby 401).
+    headers: dict[str, str] | None = None
 
     def __init__(
         self, message: str | None = None, *, code: str | None = None, details: Any = None
@@ -52,6 +54,7 @@ class UnauthorizedError(AppError):
     status_code = 401
     code = "unauthorized"
     message = "Je potřeba se přihlásit."
+    headers = {"WWW-Authenticate": "Bearer"}
 
 
 class ForbiddenError(AppError):
@@ -93,7 +96,7 @@ def error_response(
 
 async def app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return error_response(exc.status_code, exc.code, exc.message, exc.details)
+    return error_response(exc.status_code, exc.code, exc.message, exc.details, exc.headers)
 
 
 async def http_error_handler(_: Request, exc: Exception) -> JSONResponse:

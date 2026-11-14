@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.auth import service
+from app.modules.auth.dependencies import CurrentUser
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse
 from app.modules.users.schemas import UserRead
 
@@ -38,3 +39,15 @@ def login(data: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> TokenR
     """Přihlásí uživatele a vrátí access token (JWT)."""
     token = service.login(db, data)
     return TokenResponse(access_token=token.token, expires_in=token.expires_in)
+
+
+@router.get(
+    "/me",
+    responses={
+        401: {"description": "Uživatel není přihlášen nebo je token neplatný."},
+        403: {"description": "Účet je zablokovaný."},
+    },
+)
+def me(user: CurrentUser) -> UserRead:
+    """Vrátí profil přihlášeného uživatele."""
+    return UserRead.model_validate(user)

@@ -84,3 +84,33 @@ def create_access_token(user_id: uuid.UUID, now: datetime | None = None) -> Acce
     }
     token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
     return AccessToken(token=token, expires_in=int(lifetime.total_seconds()))
+
+
+class InvalidTokenError(Exception):
+    """Token je neplatný, podvržený, vypršel nebo není access token."""
+
+
+def decode_access_token(token: str) -> uuid.UUID:
+    """Ověří podpis, platnost a typ access tokenu a vrátí id uživatele.
+
+    Algoritmus je pevně daný – token s jiným algoritmem (např. "none") se odmítne.
+    """
+    settings = get_settings()
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["sub", "exp", "iat", "type"]},
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise InvalidTokenError("Platnost přihlášení vypršela.") from exc
+    except jwt.PyJWTError as exc:
+        raise InvalidTokenError("Neplatný token.") from exc
+
+    if claims["type"] != "access":
+        raise InvalidTokenError("Neplatný typ tokenu.")
+    try:
+        return uuid.UUID(claims["sub"])
+    except (ValueError, TypeError) as exc:
+        raise InvalidTokenError("Neplatný token.") from exc
