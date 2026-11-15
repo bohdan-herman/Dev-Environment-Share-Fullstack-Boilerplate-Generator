@@ -171,6 +171,11 @@ def test_production_rejects_short_secret_key() -> None:
 
 
 def test_production_accepts_strong_secret_key() -> None:
-    settings = Settings(_env_file=None, environment="production", jwt_secret_key="x" * 48)
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        jwt_secret_key="x" * 48,
+        refresh_cookie_secure=True,
+    )
 
     assert settings.jwt_secret_key == "x" * 48

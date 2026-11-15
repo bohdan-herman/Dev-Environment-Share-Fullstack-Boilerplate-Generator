@@ -43,13 +43,25 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
+    # Refresh token v httpOnly cookie (JavaScript k němu nemá přístup).
+    refresh_token_expire_days: int = Field(default=14, ge=1, le=90)
+    refresh_cookie_name: str = "refresh_token"
+    # Secure = cookie jen přes HTTPS. Lokálně běží HTTP, v produkci musí být true.
+    refresh_cookie_secure: bool = False
+    # "none" je potřeba, když frontend a backend běží na různých doménách (Netlify + VPS).
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+
     @model_validator(mode="after")
-    def check_production_secret(self) -> Self:
-        """V produkci nesmí zůstat výchozí ani příliš krátký tajný klíč."""
+    def check_production_security(self) -> Self:
+        """Kontrola bezpečnostního nastavení (tajný klíč, cookie)."""
         if self.environment == "production" and (
             self.jwt_secret_key == DEV_JWT_SECRET or len(self.jwt_secret_key) < 32
         ):
             raise ValueError("V produkci nastavte JWT_SECRET_KEY (alespoň 32 znaků).")
+        if self.environment == "production" and not self.refresh_cookie_secure:
+            raise ValueError("V produkci musí být REFRESH_COOKIE_SECURE=true.")
+        if self.refresh_cookie_samesite == "none" and not self.refresh_cookie_secure:
+            raise ValueError("REFRESH_COOKIE_SAMESITE=none vyžaduje REFRESH_COOKIE_SECURE=true.")
         return self
 
 

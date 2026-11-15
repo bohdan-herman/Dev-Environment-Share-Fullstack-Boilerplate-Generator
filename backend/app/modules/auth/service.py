@@ -1,10 +1,11 @@
-"""Logika modulu auth – registrace a přihlášení uživatele."""
+"""Logika modulu auth – registrace, přihlášení, obnovení přihlášení a odhlášení."""
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, ForbiddenError, UnauthorizedError
 from app.core.security import AccessToken, create_access_token, hash_password, verify_password
+from app.modules.auth import refresh_tokens
 from app.modules.auth.schemas import LoginRequest, RegisterRequest
 from app.modules.users import service as users_service
 from app.modules.users.models import User
@@ -77,7 +78,20 @@ def authenticate(db: Session, data: LoginRequest) -> User:
     return user
 
 
-def login(db: Session, data: LoginRequest) -> AccessToken:
-    """Přihlásí uživatele a vydá access token."""
+def login(db: Session, data: LoginRequest) -> tuple[AccessToken, str]:
+    """Přihlásí uživatele. Vrací access token a refresh token (pro cookie)."""
     user = authenticate(db, data)
-    return create_access_token(user.id)
+    _, raw_refresh_token = refresh_tokens.issue(db, user)
+    db.commit()
+    return create_access_token(user.id), raw_refresh_token
+
+
+def refresh(db: Session, raw_refresh_token: str | None) -> tuple[AccessToken, str]:
+    """Vymění refresh token za nový a vydá nový access token."""
+    user, new_raw_refresh_token = refresh_tokens.rotate(db, raw_refresh_token)
+    return create_access_token(user.id), new_raw_refresh_token
+
+
+def logout(db: Session, raw_refresh_token: str | None) -> None:
+    """Odhlásí uživatele – zneplatní jeho refresh token."""
+    refresh_tokens.revoke(db, raw_refresh_token)

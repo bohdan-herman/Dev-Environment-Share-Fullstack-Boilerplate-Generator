@@ -4,7 +4,8 @@ Import tohoto modulu zaregistruje všechny tabulky v Base.metadata – použív�
 Alembic (autogenerate) a testy. Každý nový model je potřeba přidat sem.
 """
 
+from app.modules.auth.models import RefreshToken
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
-__all__ = ["Project", "User"]
+__all__ = ["Project", "RefreshToken", "User"]
