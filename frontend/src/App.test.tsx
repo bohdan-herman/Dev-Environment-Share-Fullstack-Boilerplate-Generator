@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { mockFetch, renderRoute } from './test/utils'
+import { apiError, mockFetch, renderRoute } from './test/utils'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -9,7 +9,11 @@ afterEach(() => {
 
 describe('aplikace', () => {
   it('vykreslí úvodní stránku s názvem a stavem služeb', async () => {
-    mockFetch({ '/api/health': { status: 200 }, '/api/health/db': { status: 200 } })
+    mockFetch({
+      '/api/health': { status: 200 },
+      '/api/health/db': { status: 200 },
+      'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token'),
+    })
 
     renderRoute('/')
 
