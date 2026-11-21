@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     # "none" je potřeba, když frontend a backend běží na různých doménách (Netlify + VPS).
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
+    # GitHub API. Bez tokenu je limit 60 požadavků za hodinu, s tokenem 5000.
+    github_api_url: str = "https://api.github.com"
+    github_token: str | None = None
+    github_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+
     @model_validator(mode="after")
     def check_production_security(self) -> Self:
         """Kontrola bezpečnostního nastavení (tajný klíč, cookie)."""
