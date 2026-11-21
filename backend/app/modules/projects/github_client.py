@@ -7,9 +7,12 @@ Chyby GitHubu se převádějí na chyby aplikace s jednotným formátem:
 - GitHub neodpovídá / vrátí chybu 5xx    → 502 github_unavailable
 """
 
+import base64
+import binascii
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 import httpx
 
@@ -36,6 +39,23 @@ class GitHubUnavailableError(AppError):
     status_code = 502
     code = "github_unavailable"
     message = "GitHub je momentálně nedostupný. Zkuste to prosím později."
+
+
+@dataclass(frozen=True)
+class TreeEntry:
+    """Položka stromu repozitáře: soubor (blob) nebo složka (tree)."""
+
+    path: str
+    type: str
+    sha: str
+    size: int | None = None
+
+
+@dataclass(frozen=True)
+class RepoTree:
+    entries: list[TreeEntry] = field(default_factory=list)
+    # GitHub vrací nejvýše ~100 000 položek; u větších repozitářů je strom neúplný.
+    truncated: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,9 +103,12 @@ class GitHubClient:
     def __init__(self, http: httpx.Client) -> None:
         self._http = http
 
-    def _get(self, path: str) -> dict:
+    def _get(
+        self, path: str, params: dict | None = None, empty_statuses: frozenset[int] = frozenset()
+    ) -> dict | None:
+        """GET na GitHub API. Pro stavové kódy v empty_statuses vrátí None místo chyby."""
         try:
-            response = self._http.get(path)
+            response = self._http.get(path, params=params)
         except httpx.TimeoutException as exc:
             raise GitHubUnavailableError(
                 "GitHub neodpověděl včas. Zkuste to prosím znovu."
@@ -93,6 +116,8 @@ class GitHubClient:
         except httpx.HTTPError as exc:
             raise GitHubUnavailableError() from exc
 
+        if response.status_code in empty_statuses:
+            return None
         if _is_rate_limited(response):
             raise GitHubRateLimitError(details=_rate_limit_details(response))
         # 403 bez vyčerpaného limitu a 451 = repozitář je zablokovaný (např. DMCA).
@@ -111,7 +136,7 @@ class GitHubClient:
 
     def get_repository(self, ref: RepoRef) -> RepoMetadata:
         """Načte metadata veřejného repozitáře. Soukromý repozitář se bere jako neexistující."""
-        data = self._get(f"/repos/{ref.owner}/{ref.name}")
+        data = self._get(f"/repos/{ref.owner}/{ref.name}") or {}
         if data.get("private") or data.get("visibility", "public") != "public":
             raise RepositoryNotFoundError()
 
@@ -129,6 +154,40 @@ class GitHubClient:
                 archived=bool(data.get("archived")),
             )
         except (KeyError, TypeError, ValueError) as exc:
+            raise GitHubUnavailableError() from exc
+
+    def get_tree(self, ref: RepoRef, branch: str) -> RepoTree:
+        """Celý strom souborů větve (rekurzivně). Prázdný repozitář vrátí prázdný strom."""
+        # 409 = prázdný repozitář bez commitů, 404 = větev neexistuje.
+        data = self._get(
+            f"/repos/{ref.owner}/{ref.name}/git/trees/{quote(branch, safe='')}",
+            params={"recursive": "1"},
+            empty_statuses=frozenset({404, 409}),
+        )
+        if data is None:
+            return RepoTree()
+        try:
+            entries = [
+                TreeEntry(
+                    path=item["path"],
+                    type=item["type"],
+                    sha=item["sha"],
+                    size=item.get("size"),
+                )
+                for item in data["tree"]
+            ]
+        except (KeyError, TypeError) as exc:
+            raise GitHubUnavailableError() from exc
+        return RepoTree(entries=entries, truncated=bool(data.get("truncated")))
+
+    def get_blob(self, ref: RepoRef, sha: str) -> bytes:
+        """Obsah souboru podle jeho SHA (z položky stromu)."""
+        data = self._get(f"/repos/{ref.owner}/{ref.name}/git/blobs/{quote(sha, safe='')}") or {}
+        if data.get("encoding") != "base64":
+            raise GitHubUnavailableError()
+        try:
+            return base64.b64decode(data.get("content", ""), validate=False)
+        except (binascii.Error, TypeError) as exc:
             raise GitHubUnavailableError() from exc
 
 
