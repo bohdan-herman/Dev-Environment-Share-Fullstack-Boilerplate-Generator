@@ -2,11 +2,9 @@
 
 from collections.abc import Iterator
 
-import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, inspect, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -58,23 +56,6 @@ def test_changes_are_rolled_back_after_test(db_session: Session, db_engine: Engi
 
 def test_naming_convention_is_set() -> None:
     assert Base.metadata.naming_convention["pk"] == "pk_%(table_name)s"
-
-
-@pytest.fixture
-def empty_database(db_engine: Engine, test_database_url: str) -> Iterator[str]:
-    """Dočasná prázdná databáze pro ověření migrací, po testu se smaže."""
-    url = make_url(test_database_url)
-    name = f"{url.database}_migrace"
-    admin = create_engine(url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
-        conn.execute(text(f'CREATE DATABASE "{name}"'))
-    try:
-        yield url.set(database=name).render_as_string(hide_password=False)
-    finally:
-        with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-        admin.dispose()
 
 
 def _tables(database_url: str) -> set[str]:

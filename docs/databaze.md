@@ -52,6 +52,7 @@ erDiagram
         int stars
         jsonb file_tree "struktura repozitáře"
         jsonb key_files "obsah klíčových souborů"
+        boolean tree_truncated "strom je neúplný"
         varchar status "draft / published"
         timestamptz created_at
         timestamptz updated_at
@@ -103,8 +104,8 @@ erDiagram
 | Tabulka | Obsah | Výstup | Etapa |
 |---|---|---|---|
 | `users` | uživatelské účty | 1 | 6 |
-| `projects` | projekty přidané odkazem na repozitář | 1 | 6 (základ), 20 (metadata) |
-| `refresh_tokens` | refresh tokeny pro obnovení přihlášení | 1 | 14 |
+| `projects` | projekty přidané odkazem na repozitář | 1 | 6 (základ), 20 (metadata, migrace 0003) |
+| `refresh_tokens` | refresh tokeny pro obnovení přihlášení | 1 | 14 (migrace 0002) |
 | `analyses` | výsledky AI analýzy – popis a konfigurace, počítají se do měsíčního limitu | 2 | – |
 | `ratings` | hodnocení projektu 1–5 hvězdičkami | 3 | – |
 | `comments` | komentáře k projektům | 3 | – |
@@ -131,10 +132,42 @@ erDiagram
 |---|---|---|---|
 | `id` | `uuid` | PK | identifikátor projektu |
 | `owner_id` | `uuid` | NOT NULL, FK → `users.id`, `ON DELETE CASCADE` | autor projektu |
-| `repo_url` | `varchar(500)` | NOT NULL | odkaz na veřejný repozitář |
+| `repo_url` | `varchar(500)` | NOT NULL | kanonický odkaz `https://github.com/vlastnik/repozitar` |
+| `repo_owner` | `varchar(100)` | NOT NULL | vlastník repozitáře na GitHubu |
+| `repo_name` | `varchar(100)` | NOT NULL | název repozitáře |
+| `default_branch` | `varchar(255)` | NOT NULL | výchozí větev, ze které se načetla struktura |
+| `description` | `text` | | popis z GitHubu |
+| `primary_language` | `varchar(100)` | | hlavní jazyk podle GitHubu |
+| `license_spdx` | `varchar(100)` | | licence (např. `MIT`), `NULL` = neuvedena |
+| `stars` | `integer` | NOT NULL, výchozí `0`, `CHECK stars >= 0` | počet hvězd na GitHubu |
+| `file_tree` | `jsonb` | NOT NULL, výchozí `[]` | struktura repozitáře (max. 2000 položek) |
+| `key_files` | `jsonb` | NOT NULL, výchozí `[]` | obsah klíčových souborů (README, package.json…) |
+| `tree_truncated` | `boolean` | NOT NULL, výchozí `false` | strom je neúplný (velký repozitář) |
+| `status` | `varchar(20)` | NOT NULL, výchozí `draft`, `CHECK IN ('draft', 'published')` | `draft` vidí jen autor, `published` je ve feedu |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas přidání |
+| `updated_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas poslední změny |
 
-Další sloupce `projects` (metadata repozitáře, struktura souborů, stav) přidá migrace v etapě 20.
+Unikátní index `uq_projects_owner_repo_url` na (`owner_id`, `lower(repo_url)`) – jeden uživatel
+nemůže přidat stejný repozitář dvakrát. Různí uživatelé ho přidat mohou.
+
+Tvar položek v `file_tree` a `key_files`:
+
+```json
+{"path": "backend/Dockerfile", "type": "file", "size": 1771}
+{"path": "README.md", "size": 3193, "content": "# …", "truncated": false, "skipped": null}
+```
+
+### `refresh_tokens`
+
+| Sloupec | Typ | Omezení | Popis |
+|---|---|---|---|
+| `id` | `uuid` | PK | identifikátor tokenu |
+| `user_id` | `uuid` | NOT NULL, FK → `users.id`, `ON DELETE CASCADE` | vlastník tokenu |
+| `token_hash` | `varchar(64)` | NOT NULL, unikátní | SHA-256 hash tokenu (samotný token se neukládá) |
+| `expires_at` | `timestamptz` | NOT NULL | konec platnosti (14 dní) |
+| `revoked_at` | `timestamptz` | | čas zneplatnění (rotace, odhlášení), `NULL` = platný |
+| `replaced_by_id` | `uuid` | FK → `refresh_tokens.id`, `ON DELETE SET NULL` | nástupce po rotaci |
+| `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas vydání |
 
 ## 4. Rozhodnutí
 

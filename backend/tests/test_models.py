@@ -14,6 +14,16 @@ def make_user(email: str = "jan@example.cz", username: str = "jan") -> User:
     return User(email=email, username=username, password_hash="hash")
 
 
+def make_project(owner: str = "fastapi", name: str = "fastapi", **fields) -> Project:
+    return Project(
+        repo_url=f"https://github.com/{owner}/{name}",
+        repo_owner=owner,
+        repo_name=name,
+        default_branch="main",
+        **fields,
+    )
+
+
 def test_user_is_created_with_defaults(db_session: Session) -> None:
     user = make_user()
     db_session.add(user)
@@ -68,7 +78,7 @@ def test_different_users_can_be_created(db_session: Session) -> None:
 
 def test_project_belongs_to_user(db_session: Session) -> None:
     user = make_user()
-    user.projects.append(Project(repo_url="https://github.com/fastapi/fastapi"))
+    user.projects.append(make_project())
     db_session.add(user)
     db_session.flush()
 
@@ -79,7 +89,7 @@ def test_project_belongs_to_user(db_session: Session) -> None:
 
 
 def test_project_without_existing_user_is_rejected(db_session: Session) -> None:
-    db_session.add(Project(owner_id=uuid.uuid4(), repo_url="https://github.com/a/b"))
+    db_session.add(make_project(owner_id=uuid.uuid4()))
 
     with pytest.raises(IntegrityError):
         db_session.flush()
@@ -87,7 +97,7 @@ def test_project_without_existing_user_is_rejected(db_session: Session) -> None:
 
 def test_deleting_user_deletes_projects_in_database(db_session: Session) -> None:
     user = make_user()
-    user.projects.append(Project(repo_url="https://github.com/a/b"))
+    user.projects.append(make_project())
     db_session.add(user)
     db_session.flush()
 
