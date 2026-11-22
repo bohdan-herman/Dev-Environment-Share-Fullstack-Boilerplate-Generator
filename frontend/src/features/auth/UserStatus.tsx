@@ -14,6 +14,9 @@ export function UserStatus() {
         <span>
           Přihlášen jako <strong>{user.username}</strong>
         </span>
+        <Link to="/projects" className="font-medium text-blue-600 hover:underline">
+          Moje projekty
+        </Link>
         <button
           type="button"
           onClick={() => logout()}

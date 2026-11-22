@@ -1,8 +1,12 @@
 import type { RouteObject } from 'react-router'
 
+import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { RootLayout } from './layouts/RootLayout'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
+import { MyProjectsPage } from './pages/MyProjectsPage'
+import { NewProjectPage } from './pages/NewProjectPage'
+import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { RegisterPage } from './pages/RegisterPage'
 
 /** Seznam stránek aplikace. Sdílí ho prohlížečový router i testy. */
@@ -13,6 +17,15 @@ export const routes: RouteObject[] = [
       { path: '/', element: <HomePage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
+      {
+        // Stránky jen pro přihlášené.
+        element: <ProtectedRoute />,
+        children: [
+          { path: '/projects', element: <MyProjectsPage /> },
+          { path: '/projects/new', element: <NewProjectPage /> },
+          { path: '/projects/:projectId', element: <ProjectDetailPage /> },
+        ],
+      },
     ],
   },
 ]
