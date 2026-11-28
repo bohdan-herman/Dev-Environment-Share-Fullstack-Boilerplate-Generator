@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { createProject } from '../api/projects'
-import { FormField } from '../components/FormField'
+import { FormField } from '../components/ui/FormField'
 import { fieldErrorsFromApi, formErrorMessage } from '../features/auth/validation'
 import { validateRepoUrl } from '../features/projects/format'
 

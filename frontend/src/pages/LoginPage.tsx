@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, type Location } from 'react-router'
 
-import { FormField } from '../components/FormField'
+import { FormField } from '../components/ui/FormField'
 import { useAuth } from '../features/auth/useAuth'
 import {
   compactErrors,
