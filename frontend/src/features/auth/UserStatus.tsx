@@ -14,13 +14,13 @@ export function UserStatus() {
         <span>
           Přihlášen jako <strong>{user.username}</strong>
         </span>
-        <Link to="/projects" className="font-medium text-blue-600 hover:underline">
+        <Link to="/projects" className="text-link font-medium hover:underline">
           Moje projekty
         </Link>
         <button
           type="button"
           onClick={() => logout()}
-          className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-50"
+          className="border-border hover:bg-surface rounded-lg border px-3 py-1"
         >
           Odhlásit
         </button>
@@ -30,12 +30,12 @@ export function UserStatus() {
 
   return (
     <nav className="flex items-center gap-3 text-sm">
-      <Link to="/login" className="font-medium text-blue-600 hover:underline">
+      <Link to="/login" className="text-link font-medium hover:underline">
         Přihlásit se
       </Link>
       <Link
         to="/register"
-        className="rounded-lg bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700"
+        className="bg-primary text-on-primary hover:bg-primary-hover rounded-lg px-3 py-1 font-medium"
       >
         Registrace
       </Link>

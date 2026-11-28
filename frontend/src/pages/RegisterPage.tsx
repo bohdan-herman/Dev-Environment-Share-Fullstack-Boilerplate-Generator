@@ -82,7 +82,7 @@ export function RegisterPage() {
 
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {formError && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="bg-danger-bg text-danger rounded-lg px-3 py-2 text-sm">
             {formError}
           </p>
         )}
@@ -126,15 +126,15 @@ export function RegisterPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          className="bg-primary text-on-primary hover:bg-primary-hover rounded-lg px-4 py-2 font-medium disabled:opacity-60"
         >
           {submitting ? 'Registruji…' : 'Vytvořit účet'}
         </button>
       </form>
 
-      <p className="text-sm text-slate-600">
+      <p className="text-fg-muted text-sm">
         Už máte účet?{' '}
-        <Link to="/login" className="font-medium text-blue-600 hover:underline">
+        <Link to="/login" className="text-link font-medium hover:underline">
           Přihlaste se
         </Link>
       </p>

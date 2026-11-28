@@ -8,7 +8,7 @@ export function HomePage() {
       <UserStatus />
       <header>
         <h1 className="text-3xl font-bold">Dev Environment Share</h1>
-        <p className="mt-2 text-slate-600">
+        <p className="text-fg-muted mt-2">
           Sdílení vývojových prostředí a generátor nových projektů.
         </p>
       </header>

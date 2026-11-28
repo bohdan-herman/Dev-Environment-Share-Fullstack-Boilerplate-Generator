@@ -16,15 +16,15 @@ const SKIPPED_LABELS: Record<NonNullable<KeyFileInfo['skipped']>, string> = {
 function KeyFiles({ files }: { files: KeyFileInfo[] }) {
   if (files.length === 0) {
     return (
-      <p className="text-sm text-slate-500">V repozitáři jsme nenašli žádné klíčové soubory.</p>
+      <p className="text-fg-subtle text-sm">V repozitáři jsme nenašli žádné klíčové soubory.</p>
     )
   }
   return (
-    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+    <ul className="divide-border border-border divide-y rounded-xl border">
       {files.map((file) => (
         <li key={file.path} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
           <code className="truncate">{file.path}</code>
-          <span className="shrink-0 text-xs text-slate-500">
+          <span className="text-fg-subtle shrink-0 text-xs">
             {formatSize(file.size)}
             {file.truncated && ' · oříznuto'}
             {file.skipped && ` · ${SKIPPED_LABELS[file.skipped]}`}
@@ -38,7 +38,7 @@ function KeyFiles({ files }: { files: KeyFileInfo[] }) {
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
+      <dt className="text-fg-subtle text-xs">{label}</dt>
       <dd className="font-medium">{value}</dd>
     </div>
   )
@@ -71,18 +71,18 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold break-words">{project.full_name}</h1>
-        {project.description && <p className="text-slate-600">{project.description}</p>}
+        {project.description && <p className="text-fg-muted">{project.description}</p>}
         <a
           href={project.repo_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm text-blue-600 hover:underline"
+          className="text-link text-sm hover:underline"
         >
           Otevřít na GitHubu ↗
         </a>
       </header>
 
-      <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-4">
+      <dl className="border-border grid grid-cols-2 gap-4 rounded-xl border p-4 sm:grid-cols-4">
         <Fact label="Jazyk" value={project.primary_language ?? 'neuveden'} />
         <Fact label="Licence" value={licenseLabel(project.license_spdx)} />
         <Fact label="Hvězdy" value={formatNumber(project.stars)} />
@@ -94,8 +94,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         <KeyFiles files={project.key_files} />
       </section>
 
-      <section className="flex flex-col gap-1 text-sm text-slate-600">
-        <h2 className="text-lg font-semibold text-slate-900">Struktura</h2>
+      <section className="text-fg-muted flex flex-col gap-1 text-sm">
+        <h2 className="text-fg text-lg font-semibold">Struktura</h2>
         <p>
           {formatNumber(files)} souborů, {formatNumber(dirs)} složek
           {project.tree_truncated && ' (repozitář je velký, uložena je jen část struktury)'}
@@ -104,9 +104,9 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       </section>
 
       {isOwner && (
-        <section className="flex flex-col gap-2 border-t border-slate-200 pt-6">
+        <section className="border-border flex flex-col gap-2 border-t pt-6">
           {deleteError && (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-danger text-sm">
               {deleteError}
             </p>
           )}
@@ -114,7 +114,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="self-start rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+            className="border-danger text-danger hover:bg-danger-bg self-start rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60"
           >
             {deleting ? 'Mažu…' : 'Smazat projekt'}
           </button>
@@ -133,18 +133,18 @@ export function ProjectDetailPage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <nav className="text-sm">
-        <Link to="/projects" className="text-blue-600 hover:underline">
+        <Link to="/projects" className="text-link hover:underline">
           ← Moje projekty
         </Link>
       </nav>
       {loading && <p role="status">Načítání projektu…</p>}
       {notFound && (
-        <p role="alert" className="text-slate-600">
+        <p role="alert" className="text-fg-muted">
           Projekt nebyl nalezen. Možná byl smazán.
         </p>
       )}
       {error !== null && !notFound && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="bg-danger-bg text-danger rounded-lg px-3 py-2 text-sm">
           {formErrorMessage(error)}
         </p>
       )}

@@ -1,7 +1,96 @@
 @import 'tailwindcss';
 
-/* Design tokeny a tmavý režim přibudou v etapě 23 (návrh designu). */
+/*
+ * Design tokeny – popis v docs/design.md.
+ * Barvy se v komponentách používají jen přes tyto tokeny (bg-surface, text-fg-muted…),
+ * nikdy přímo (bg-blue-600). Kontrast hlídá test src/design/contrast.test.ts.
+ */
 
-body {
-  @apply min-h-screen bg-white text-slate-900 antialiased;
+/* Tmavý režim zapíná třída "dark" na <html> (nastavuje ji skript v index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Světlý režim */
+:root {
+  color-scheme: light;
+  --app-bg: #ffffff;
+  --app-surface: #f8fafc;
+  --app-surface-raised: #ffffff;
+  --app-border: #e2e8f0;
+  --app-fg: #0f172a;
+  --app-fg-muted: #475569;
+  --app-fg-subtle: #64748b;
+  --app-link: #1d4ed8;
+  --app-primary: #2563eb;
+  --app-primary-hover: #1d4ed8;
+  --app-on-primary: #ffffff;
+  --app-danger: #b91c1c;
+  --app-danger-bg: #fef2f2;
+  --app-success: #15803d;
+  --app-success-bg: #f0fdf4;
+  --app-focus: #2563eb;
+}
+
+/* Tmavý režim */
+.dark {
+  color-scheme: dark;
+  --app-bg: #0b1120;
+  --app-surface: #111827;
+  --app-surface-raised: #1e293b;
+  --app-border: #334155;
+  --app-fg: #e2e8f0;
+  --app-fg-muted: #a3b1c6;
+  --app-fg-subtle: #8b9bb4;
+  --app-link: #7cb3ff;
+  --app-primary: #2563eb;
+  --app-primary-hover: #1d4ed8;
+  --app-on-primary: #ffffff;
+  --app-danger: #fca5a5;
+  --app-danger-bg: #3b1219;
+  --app-success: #86efac;
+  --app-success-bg: #0f2a1c;
+  --app-focus: #7cb3ff;
+}
+
+/* Registrace tokenů v Tailwindu – vznikne např. bg-surface, text-fg-muted, border-border. */
+@theme inline {
+  --color-bg: var(--app-bg);
+  --color-surface: var(--app-surface);
+  --color-surface-raised: var(--app-surface-raised);
+  --color-border: var(--app-border);
+  --color-fg: var(--app-fg);
+  --color-fg-muted: var(--app-fg-muted);
+  --color-fg-subtle: var(--app-fg-subtle);
+  --color-link: var(--app-link);
+  --color-primary: var(--app-primary);
+  --color-primary-hover: var(--app-primary-hover);
+  --color-on-primary: var(--app-on-primary);
+  --color-danger: var(--app-danger);
+  --color-danger-bg: var(--app-danger-bg);
+  --color-success: var(--app-success);
+  --color-success-bg: var(--app-success-bg);
+  --color-focus: var(--app-focus);
+
+  /* Systémová písma – nic se nestahuje z cizích serverů. */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-fg min-h-screen font-sans antialiased;
+  }
+
+  /* Viditelný fokus při ovládání klávesnicí (ne po kliknutí myší). */
+  :focus-visible {
+    outline: 2px solid var(--app-focus);
+    outline-offset: 2px;
+  }
+
+  code,
+  pre {
+    @apply font-mono;
+  }
 }

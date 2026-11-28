@@ -12,7 +12,7 @@ export function ProtectedRoute() {
 
   if (status === 'loading') {
     return (
-      <p role="status" className="p-8 text-center text-slate-500">
+      <p role="status" className="text-fg-subtle p-8 text-center">
         Načítání…
       </p>
     )
