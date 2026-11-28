@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MyProjectsPage } from './pages/MyProjectsPage'
 import { NewProjectPage } from './pages/NewProjectPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { UiShowcasePage } from './pages/dev/UiShowcasePage'
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
           { path: '/projects/:projectId', element: <ProjectDetailPage /> },
         ],
       },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ]

@@ -1,44 +1,54 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
+import { Button } from '../../components/ui/Button'
+import { buttonClasses } from '../../components/ui/buttonStyles'
+import { cn } from '../../lib/cn'
 import { useAuth } from './useAuth'
 
+interface UserStatusProps {
+  /** Volá se po kliknutí na odkaz nebo odhlášení (např. zavře mobilní menu). */
+  onAction?: () => void
+  className?: string
+}
+
 /** Přihlášený uživatel s tlačítkem Odhlásit, nebo odkazy na přihlášení a registraci. */
-export function UserStatus() {
+export function UserStatus({ onAction, className }: UserStatusProps) {
   const { status, user, logout } = useAuth()
+  const navigate = useNavigate()
 
   if (status === 'loading') return null
 
   if (status === 'authenticated' && user) {
     return (
-      <div className="flex items-center gap-3 text-sm">
-        <span>
-          Přihlášen jako <strong>{user.username}</strong>
+      <div className={cn('flex items-center gap-3 text-sm', className)}>
+        <span className="text-fg-muted">
+          Přihlášen jako <strong className="text-fg">{user.username}</strong>
         </span>
-        <Link to="/projects" className="text-link font-medium hover:underline">
-          Moje projekty
-        </Link>
-        <button
-          type="button"
-          onClick={() => logout()}
-          className="border-border hover:bg-surface rounded-lg border px-3 py-1"
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={async () => {
+            onAction?.()
+            // Nejdřív odejít z případné chráněné stránky, jinak by po odhlášení
+            // ProtectedRoute přesměrovala na přihlášení.
+            navigate('/')
+            await logout()
+          }}
         >
           Odhlásit
-        </button>
+        </Button>
       </div>
     )
   }
 
   return (
-    <nav className="flex items-center gap-3 text-sm">
-      <Link to="/login" className="text-link font-medium hover:underline">
+    <div className={cn('flex items-center gap-2 text-sm', className)}>
+      <Link to="/login" onClick={onAction} className={buttonClasses('ghost', 'sm')}>
         Přihlásit se
       </Link>
-      <Link
-        to="/register"
-        className="bg-primary text-on-primary hover:bg-primary-hover rounded-lg px-3 py-1 font-medium"
-      >
+      <Link to="/register" onClick={onAction} className={buttonClasses('primary', 'sm')}>
         Registrace
       </Link>
-    </nav>
+    </div>
   )
 }

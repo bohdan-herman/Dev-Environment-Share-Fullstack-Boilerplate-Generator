@@ -33,11 +33,6 @@ export function MyProjectsPage() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
-      <nav className="text-sm">
-        <Link to="/" className="text-link hover:underline">
-          ← Úvod
-        </Link>
-      </nav>
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Moje projekty</h1>
         <Link
