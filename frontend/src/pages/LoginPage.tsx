@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, type Location } from 'react-router'
 
+import { Alert } from '../components/ui/Alert'
+import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
+import { AuthCard } from '../features/auth/AuthCard'
 import { useAuth } from '../features/auth/useAuth'
 import {
   compactErrors,
@@ -53,15 +56,20 @@ export function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-sm flex-col gap-6 px-4 py-12">
-      <h1 className="text-2xl font-bold">Přihlášení</h1>
-
+    <AuthCard
+      title="Přihlášení"
+      subtitle="Vítejte zpět! Přihlaste se ke svému účtu."
+      footer={
+        <>
+          Nemáte účet?{' '}
+          <Link to="/register" className="text-link font-medium hover:underline">
+            Zaregistrujte se
+          </Link>
+        </>
+      }
+    >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
-        {formError && (
-          <p role="alert" className="bg-danger-bg text-danger rounded-lg px-3 py-2 text-sm">
-            {formError}
-          </p>
-        )}
+        {formError && <Alert variant="error">{formError}</Alert>}
         <FormField
           label="E-mail"
           type="email"
@@ -80,21 +88,10 @@ export function LoginPage() {
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password}
         />
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-primary text-on-primary hover:bg-primary-hover rounded-lg px-4 py-2 font-medium disabled:opacity-60"
-        >
+        <Button type="submit" loading={submitting} className="w-full">
           {submitting ? 'Přihlašuji…' : 'Přihlásit se'}
-        </button>
+        </Button>
       </form>
-
-      <p className="text-fg-muted text-sm">
-        Nemáte účet?{' '}
-        <Link to="/register" className="text-link font-medium hover:underline">
-          Zaregistrujte se
-        </Link>
-      </p>
-    </main>
+    </AuthCard>
   )
 }

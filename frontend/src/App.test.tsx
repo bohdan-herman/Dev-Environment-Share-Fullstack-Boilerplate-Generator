@@ -18,7 +18,10 @@ describe('aplikace', () => {
     renderRoute('/')
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Dev Environment Share' }),
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Spusťte cizí projekt bez zdlouhavého nastavování',
+      }),
     ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Stav služeb' })).toBeInTheDocument()
     expect(await screen.findAllByText('v pořádku')).toHaveLength(2)

@@ -13,7 +13,7 @@ export function Input({ invalid = false, className, ...props }: InputProps) {
     <input
       aria-invalid={invalid || undefined}
       className={cn(
-        'bg-surface-raised text-fg w-full rounded-lg border px-3 py-2 outline-none',
+        'bg-bg text-fg w-full rounded-lg border px-3 py-2 outline-none',
         'placeholder:text-fg-subtle focus:ring-focus focus:ring-2 disabled:opacity-60',
         invalid ? 'border-danger' : 'border-border',
         className,

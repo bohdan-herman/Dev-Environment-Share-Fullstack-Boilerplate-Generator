@@ -5,14 +5,25 @@ interface SpinnerProps {
   label?: string
   size?: 'sm' | 'md' | 'lg'
   className?: string
+  /** Jen grafika bez textu (např. v tlačítku, které stav ohlašuje samo přes aria-busy). */
+  decorative?: boolean
 }
 
 const SIZES = { sm: 'size-4', md: 'size-6', lg: 'size-10' }
 
 /** Točící se kolečko pro stav načítání. */
-export function Spinner({ label = 'Načítání…', size = 'md', className }: SpinnerProps) {
+export function Spinner({
+  label = 'Načítání…',
+  size = 'md',
+  className,
+  decorative = false,
+}: SpinnerProps) {
   return (
-    <span role="status" className={cn('inline-flex items-center', className)}>
+    <span
+      role={decorative ? undefined : 'status'}
+      aria-hidden={decorative || undefined}
+      className={cn('inline-flex items-center', className)}
+    >
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
@@ -27,7 +38,7 @@ export function Spinner({ label = 'Načítání…', size = 'md', className }: S
           strokeLinecap="round"
         />
       </svg>
-      <span className="sr-only">{label}</span>
+      {!decorative && <span className="sr-only">{label}</span>}
     </span>
   )
 }

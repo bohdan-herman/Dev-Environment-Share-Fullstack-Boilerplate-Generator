@@ -32,7 +32,7 @@ export function Button({
       className={buttonClasses(variant, size, className)}
       {...props}
     >
-      {loading && <Spinner size="sm" label="Probíhá akce…" />}
+      {loading && <Spinner size="sm" decorative />}
       {children}
     </button>
   )

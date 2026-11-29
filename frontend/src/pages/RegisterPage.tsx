@@ -1,7 +1,10 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 
+import { Alert } from '../components/ui/Alert'
+import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
+import { AuthCard } from '../features/auth/AuthCard'
 import { useAuth } from '../features/auth/useAuth'
 import {
   compactErrors,
@@ -77,15 +80,20 @@ export function RegisterPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-sm flex-col gap-6 px-4 py-12">
-      <h1 className="text-2xl font-bold">Registrace</h1>
-
+    <AuthCard
+      title="Registrace"
+      subtitle="Vytvořte si účet a přidejte svůj první projekt."
+      footer={
+        <>
+          Už máte účet?{' '}
+          <Link to="/login" className="text-link font-medium hover:underline">
+            Přihlaste se
+          </Link>
+        </>
+      }
+    >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
-        {formError && (
-          <p role="alert" className="bg-danger-bg text-danger rounded-lg px-3 py-2 text-sm">
-            {formError}
-          </p>
-        )}
+        {formError && <Alert variant="error">{formError}</Alert>}
         <FormField
           label="E-mail"
           type="email"
@@ -123,21 +131,10 @@ export function RegisterPage() {
           onChange={update('passwordConfirm')}
           error={errors.passwordConfirm}
         />
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-primary text-on-primary hover:bg-primary-hover rounded-lg px-4 py-2 font-medium disabled:opacity-60"
-        >
+        <Button type="submit" loading={submitting} className="w-full">
           {submitting ? 'Registruji…' : 'Vytvořit účet'}
-        </button>
+        </Button>
       </form>
-
-      <p className="text-fg-muted text-sm">
-        Už máte účet?{' '}
-        <Link to="/login" className="text-link font-medium hover:underline">
-          Přihlaste se
-        </Link>
-      </p>
-    </main>
+    </AuthCard>
   )
 }

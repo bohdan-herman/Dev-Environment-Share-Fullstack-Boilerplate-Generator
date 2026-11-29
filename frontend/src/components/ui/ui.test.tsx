@@ -59,7 +59,9 @@ describe('Button', () => {
 
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('status')).toHaveTextContent('Probíhá akce…')
+    // Kolečko je jen dekorace – název tlačítka zůstává čitelný pro čtečky.
+    expect(button).toHaveAccessibleName('Ukládám…')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     await userEvent.click(button)
     expect(onClick).not.toHaveBeenCalled()
   })
@@ -185,6 +187,13 @@ describe('Spinner', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Načítám projekty…')
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('dekorativní varianta nemá text ani roli', () => {
+    const { container } = render(<Spinner decorative />)
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(container.firstChild).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('výchozí text je Načítání…', () => {
