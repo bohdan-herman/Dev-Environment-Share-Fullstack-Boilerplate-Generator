@@ -2,12 +2,23 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { vi } from 'vitest'
 
+import { ToastProvider } from '../features/toast/ToastProvider'
 import { routes } from '../routes'
 
-/** Vykreslí aplikaci na zadané adrese (bez skutečného prohlížeče). */
+/**
+ * Vykreslí aplikaci na zadané adrese (bez skutečného prohlížeče).
+ * ToastProvider je kolem celé aplikace, aby fungovaly i testovací trasy bez RootLayout.
+ */
 export function renderRoute(path = '/', routeList: RouteObject[] = routes) {
   const router = createMemoryRouter(routeList, { initialEntries: [path] })
-  return { router, ...render(<RouterProvider router={router} />) }
+  return {
+    router,
+    ...render(
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>,
+    ),
+  }
 }
 
 export type MockResponse = { status: number; body?: unknown } | Error

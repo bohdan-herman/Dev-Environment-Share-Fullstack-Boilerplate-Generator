@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import * as authApi from '../../api/auth'
 import { refreshAccessToken, setSessionExpiredHandler } from '../../api/client'
+import { useToast } from '../toast/useToast'
 import { AuthContext, type AuthContextValue, type AuthStatus } from './authContext'
 
 /** Poskytuje celé aplikaci informaci o přihlášeném uživateli a akce login/register/logout. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<authApi.User | null>(null)
+  const { showToast } = useToast()
 
   const setAnonymous = useCallback(() => {
     setUser(null)
@@ -46,9 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Když přihlášení vyprší během práce (refresh selže), přepne se aplikace na nepřihlášeného.
   useEffect(() => {
-    setSessionExpiredHandler(setAnonymous)
+    setSessionExpiredHandler(() => {
+      setAnonymous()
+      showToast('Přihlášení vypršelo. Přihlaste se prosím znovu.', 'info')
+    })
     return () => setSessionExpiredHandler(null)
-  }, [setAnonymous])
+  }, [setAnonymous, showToast])
 
   const login = useCallback(
     async (data: authApi.LoginData) => {

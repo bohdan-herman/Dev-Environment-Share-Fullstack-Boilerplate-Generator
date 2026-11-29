@@ -106,6 +106,13 @@ describe('ProjectCard', () => {
     expect(screen.getByLabelText(/20\s511 hvězd/)).toBeInTheDocument()
   })
 
+  it('při ovládání klávesnicí zvýrazní celou kartu', () => {
+    renderCard(makeProject())
+
+    // Odkaz nemá vlastní obrys, rámeček dostane karta (Tailwind has-[a:focus-visible]).
+    expect(screen.getByRole('listitem')).toHaveClass('has-[a:focus-visible]:ring-2')
+  })
+
   it('bez popisu, jazyka a licence ukáže náhradní texty', () => {
     renderCard(makeProject({ description: null, primary_language: null, license_spdx: null }))
 

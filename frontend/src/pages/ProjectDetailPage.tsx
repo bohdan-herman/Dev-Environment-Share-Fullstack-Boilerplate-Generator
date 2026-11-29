@@ -16,6 +16,7 @@ import { formErrorMessage } from '../features/auth/validation'
 import { FileTree } from '../features/projects/FileTree'
 import { formatDate, formatNumber, formatSize, licenseLabel } from '../features/projects/format'
 import { StatusBadge } from '../features/projects/ProjectCard'
+import { useToast } from '../features/toast/useToast'
 import { useApiData } from '../hooks/useApiData'
 
 const SKIPPED_LABELS: Record<NonNullable<KeyFileInfo['skipped']>, string> = {
@@ -57,6 +58,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 function ProjectView({ project }: { project: ProjectDetail }) {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -70,6 +72,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     setDeleteError(null)
     try {
       await deleteProject(project.id)
+      showToast(`Projekt ${project.full_name} byl smazán.`)
       navigate('/projects', { replace: true })
     } catch (error) {
       setDeleteError(formErrorMessage(error))

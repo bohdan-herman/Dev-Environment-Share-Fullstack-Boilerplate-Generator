@@ -33,7 +33,12 @@ export function ProjectMeta({ project }: { project: ProjectSummary }) {
 /** Karta projektu v seznamu – celá je odkazem na detail. */
 export function ProjectCard({ project }: { project: ProjectSummary }) {
   return (
-    <Card as="li" interactive className="relative flex flex-col gap-2">
+    <Card
+      as="li"
+      interactive
+      // Odkaz nemá vlastní obrys – při ovládání klávesnicí se zvýrazní celá karta.
+      className="has-[a:focus-visible]:ring-focus relative flex flex-col gap-2 has-[a:focus-visible]:ring-2"
+    >
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-semibold break-all">
           {/* Roztažený odkaz – kliknout jde kamkoli na kartu. */}

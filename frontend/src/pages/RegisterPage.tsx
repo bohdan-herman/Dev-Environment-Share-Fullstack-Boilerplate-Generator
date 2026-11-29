@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
 import {
   compactErrors,
@@ -36,6 +37,7 @@ function validate(form: RegisterForm): FieldErrors {
 
 export function RegisterPage() {
   const { status, register } = useAuth()
+  const { showToast } = useToast()
   const navigate = useNavigate()
 
   const [form, setForm] = useState<RegisterForm>(EMPTY_FORM)
@@ -67,6 +69,7 @@ export function RegisterPage() {
         username: form.username.trim(),
         password: form.password,
       })
+      showToast('Účet byl vytvořen. Vítejte!')
       navigate('/', { replace: true })
     } catch (error) {
       const serverErrors = fieldErrorsFromApi(error)

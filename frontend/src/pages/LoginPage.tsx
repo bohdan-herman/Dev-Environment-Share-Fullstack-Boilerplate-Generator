@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
 import {
   compactErrors,
@@ -21,6 +22,7 @@ function redirectTarget(location: Location): string {
 
 export function LoginPage() {
   const { status, login } = useAuth()
+  const { showToast } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -48,6 +50,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await login({ email: email.trim(), password })
+      showToast('Přihlášení proběhlo úspěšně.')
       navigate(redirectTarget(location), { replace: true })
     } catch (error) {
       setFormError(formErrorMessage(error))

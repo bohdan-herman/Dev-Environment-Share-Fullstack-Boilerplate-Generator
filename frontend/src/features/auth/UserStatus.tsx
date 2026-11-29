@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { Button } from '../../components/ui/Button'
 import { buttonClasses } from '../../components/ui/buttonStyles'
 import { cn } from '../../lib/cn'
+import { useToast } from '../toast/useToast'
 import { useAuth } from './useAuth'
 
 interface UserStatusProps {
@@ -15,6 +16,7 @@ interface UserStatusProps {
 export function UserStatus({ onAction, className }: UserStatusProps) {
   const { status, user, logout } = useAuth()
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
   if (status === 'loading') return null
 
@@ -33,6 +35,7 @@ export function UserStatus({ onAction, className }: UserStatusProps) {
             // ProtectedRoute přesměrovala na přihlášení.
             navigate('/')
             await logout()
+            showToast('Byli jste odhlášeni.', 'info')
           }}
         >
           Odhlásit

@@ -9,9 +9,11 @@ import { Card } from '../components/ui/Card'
 import { FormField } from '../components/ui/FormField'
 import { fieldErrorsFromApi, formErrorMessage } from '../features/auth/validation'
 import { validateRepoUrl } from '../features/projects/format'
+import { useToast } from '../features/toast/useToast'
 
 export function NewProjectPage() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [repoUrl, setRepoUrl] = useState('')
   const [fieldError, setFieldError] = useState<string | undefined>()
   const [existingProjectId, setExistingProjectId] = useState<string | null>(null)
@@ -30,6 +32,7 @@ export function NewProjectPage() {
     setSubmitting(true)
     try {
       const project = await createProject(repoUrl.trim())
+      showToast(`Projekt ${project.full_name} byl přidán.`)
       navigate(`/projects/${project.id}`)
     } catch (error) {
       const fieldErrors = fieldErrorsFromApi(error)

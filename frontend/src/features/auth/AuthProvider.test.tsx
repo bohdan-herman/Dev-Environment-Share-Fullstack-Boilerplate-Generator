@@ -11,6 +11,7 @@ import {
   TEST_USER,
   tokenResponse,
 } from '../../test/utils'
+import { ToastProvider } from '../toast/ToastProvider'
 import { AuthProvider } from './AuthProvider'
 import { ProtectedRoute } from './ProtectedRoute'
 import { useAuth } from './useAuth'
@@ -45,9 +46,11 @@ function AuthStatus() {
 
 function renderAuth() {
   return render(
-    <AuthProvider>
-      <AuthStatus />
-    </AuthProvider>,
+    <ToastProvider>
+      <AuthProvider>
+        <AuthStatus />
+      </AuthProvider>
+    </ToastProvider>,
   )
 }
 
