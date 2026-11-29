@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '../api/client'
 import { apiError, mockFetch, renderRoute, TEST_USER, tokenResponse } from '../test/utils'
 
-const HEALTH = { '/api/health': { status: 200 }, '/api/health/db': { status: 200 } }
-
 const main = () => screen.getByRole('main')
 
 beforeEach(() => {
@@ -18,7 +16,7 @@ afterEach(() => {
 
 describe('úvodní stránka', () => {
   it('nepřihlášenému nabídne registraci a přihlášení', async () => {
-    mockFetch({ ...HEALTH, 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
+    mockFetch({ 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
     renderRoute('/')
 
     expect(await within(main()).findByRole('link', { name: 'Začít zdarma' })).toHaveAttribute(
@@ -30,7 +28,6 @@ describe('úvodní stránka', () => {
 
   it('přihlášenému nabídne přidání projektu a jeho projekty', async () => {
     mockFetch({
-      ...HEALTH,
       'POST /api/auth/refresh': tokenResponse(),
       '/api/auth/me': { status: 200, body: TEST_USER },
     })
@@ -48,7 +45,7 @@ describe('úvodní stránka', () => {
   })
 
   it('popíše tři kroky a označí ty, které se připravují', async () => {
-    mockFetch({ ...HEALTH, 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
+    mockFetch({ 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
     renderRoute('/')
 
     const section = await screen.findByRole('region', { name: 'Jak to funguje' })
@@ -58,13 +55,6 @@ describe('úvodní stránka', () => {
     expect(steps[0]).not.toHaveTextContent('Připravujeme')
     expect(steps[1]).toHaveTextContent('Připravujeme')
     expect(steps[2]).toHaveTextContent('Připravujeme')
-  })
-
-  it('zobrazí stav služeb', async () => {
-    mockFetch({ ...HEALTH, 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
-    renderRoute('/')
-
-    expect(await screen.findByRole('region', { name: 'Stav služeb' })).toBeInTheDocument()
   })
 })
 

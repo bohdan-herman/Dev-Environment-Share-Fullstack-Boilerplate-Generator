@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { AFTER_LOGIN_PATH } from '../features/auth/redirect'
 import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
 import {
@@ -46,7 +47,7 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false)
 
   if (status === 'authenticated' && !submitting) {
-    return <Navigate to="/" replace />
+    return <Navigate to={AFTER_LOGIN_PATH} replace />
   }
 
   function update(field: keyof RegisterForm) {
@@ -70,7 +71,7 @@ export function RegisterPage() {
         password: form.password,
       })
       showToast('Účet byl vytvořen. Vítejte!')
-      navigate('/', { replace: true })
+      navigate(AFTER_LOGIN_PATH, { replace: true })
     } catch (error) {
       const serverErrors = fieldErrorsFromApi(error)
       if (Object.keys(serverErrors).length > 0) {

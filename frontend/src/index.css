@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
 
 /*
  * Design tokeny – popis v docs/design.md.
@@ -28,6 +30,11 @@
   --app-success: #15803d;
   --app-success-bg: #f0fdf4;
   --app-focus: #2563eb;
+  /* Efekty: druhá barva přechodů, záře a světlo pod kurzorem na kartách. */
+  --app-accent: #0891b2;
+  --app-glow: rgba(37, 99, 235, 0.22);
+  --app-spotlight: rgba(37, 99, 235, 0.08);
+  --app-grid: rgba(15, 23, 42, 0.06);
 }
 
 /* Tmavý režim */
@@ -49,6 +56,10 @@
   --app-success: #86efac;
   --app-success-bg: #0f2a1c;
   --app-focus: #7cb3ff;
+  --app-accent: #22d3ee;
+  --app-glow: rgba(59, 130, 246, 0.35);
+  --app-spotlight: rgba(96, 165, 250, 0.12);
+  --app-grid: rgba(148, 163, 184, 0.07);
 }
 
 /* Registrace tokenů v Tailwindu – vznikne např. bg-surface, text-fg-muted, border-border. */
@@ -69,10 +80,66 @@
   --color-success: var(--app-success);
   --color-success-bg: var(--app-success-bg);
   --color-focus: var(--app-focus);
+  --color-accent: var(--app-accent);
+  --color-glow: var(--app-glow);
 
-  /* Systémová písma – nic se nestahuje z cizích serverů. */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  /* Písma jsou součástí balíčku aplikace (@fontsource) – nic se nestahuje z cizích serverů. */
+  --font-sans:
+    'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --animate-aurora: aurora 18s ease-in-out infinite alternate;
+  --animate-shine: shine 2.4s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+  --animate-toast-in: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-caret: caret 1s steps(1) infinite;
+
+  @keyframes aurora {
+    0% {
+      transform: translate3d(-6%, -4%, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(5%, 3%, 0) scale(1.08);
+    }
+    100% {
+      transform: translate3d(-2%, 6%, 0) scale(0.96);
+    }
+  }
+  /* Odlesk přejede přes tlačítko zleva doprava a zmizí za okrajem (pak pauza). */
+  @keyframes shine {
+    0% {
+      transform: translateX(-150%) skewX(-20deg);
+    }
+    60%,
+    100% {
+      transform: translateX(400%) skewX(-20deg);
+    }
+  }
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 var(--app-glow);
+    }
+    50% {
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes caret {
+    50% {
+      opacity: 0;
+    }
+  }
 
   --radius-control: 0.5rem;
   --radius-card: 0.75rem;
@@ -92,5 +159,46 @@
   code,
   pre {
     @apply font-mono;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: var(--app-glow);
+  }
+}
+
+@layer utilities {
+  /* Text s přechodem z hlavní do doplňkové barvy (nadpisy). */
+  .text-gradient {
+    background: linear-gradient(100deg, var(--app-primary) 10%, var(--app-accent) 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Jemná mřížka v pozadí, která se k okrajům ztrácí. */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 40%, transparent 100%);
+  }
+}
+
+/* Uživatel si v systému vypnul animace – stránka zůstane statická. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

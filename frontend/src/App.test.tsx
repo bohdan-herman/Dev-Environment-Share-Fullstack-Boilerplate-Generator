@@ -8,12 +8,8 @@ afterEach(() => {
 })
 
 describe('aplikace', () => {
-  it('vykreslí úvodní stránku s názvem a stavem služeb', async () => {
-    mockFetch({
-      '/api/health': { status: 200 },
-      '/api/health/db': { status: 200 },
-      'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token'),
-    })
+  it('vykreslí úvodní stránku s nadpisem a postupem „Jak to funguje“', async () => {
+    mockFetch({ 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
 
     renderRoute('/')
 
@@ -23,7 +19,6 @@ describe('aplikace', () => {
         name: 'Spusťte cizí projekt bez zdlouhavého nastavování',
       }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Stav služeb' })).toBeInTheDocument()
-    expect(await screen.findAllByText('v pořádku')).toHaveLength(2)
+    expect(await screen.findByRole('region', { name: 'Jak to funguje' })).toBeInTheDocument()
   })
 })

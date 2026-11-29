@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 
 import type { ProjectStatus, ProjectSummary } from '../../api/projects'
+import { StaggerItem } from '../../components/motion/Reveal'
 import { Badge } from '../../components/ui/Badge'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -30,34 +31,35 @@ export function ProjectMeta({ project }: { project: ProjectSummary }) {
   )
 }
 
-/** Karta projektu v seznamu – celá je odkazem na detail. */
+/** Karta projektu v seznamu – celá je odkazem na detail. Objeví se animací v pořadí seznamu. */
 export function ProjectCard({ project }: { project: ProjectSummary }) {
   return (
-    <Card
-      as="li"
-      interactive
-      // Odkaz nemá vlastní obrys – při ovládání klávesnicí se zvýrazní celá karta.
-      className="has-[a:focus-visible]:ring-focus relative flex flex-col gap-2 has-[a:focus-visible]:ring-2"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <h2 className="font-semibold break-all">
-          {/* Roztažený odkaz – kliknout jde kamkoli na kartu. */}
-          <Link
-            to={`/projects/${project.id}`}
-            className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
-          >
-            {project.full_name}
-          </Link>
-        </h2>
-        <StatusBadge status={project.status} />
-      </div>
-      <p className="text-fg-muted line-clamp-2 text-sm">
-        {project.description ?? 'Repozitář nemá popis.'}
-      </p>
-      <div className="mt-auto pt-1">
-        <ProjectMeta project={project} />
-      </div>
-    </Card>
+    <StaggerItem as="li">
+      <Card
+        interactive
+        // Odkaz nemá vlastní obrys – při ovládání klávesnicí se zvýrazní celá karta.
+        className="has-[a:focus-visible]:ring-focus relative flex h-full flex-col gap-2 p-5 has-[a:focus-visible]:ring-2"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="font-semibold break-all">
+            {/* Roztažený odkaz – kliknout jde kamkoli na kartu. */}
+            <Link
+              to={`/projects/${project.id}`}
+              className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+            >
+              {project.full_name}
+            </Link>
+          </h2>
+          <StatusBadge status={project.status} />
+        </div>
+        <p className="text-fg-muted line-clamp-2 text-sm">
+          {project.description ?? 'Repozitář nemá popis.'}
+        </p>
+        <div className="mt-auto pt-1">
+          <ProjectMeta project={project} />
+        </div>
+      </Card>
+    </StaggerItem>
   )
 }
 

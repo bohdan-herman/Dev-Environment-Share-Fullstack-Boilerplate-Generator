@@ -1,6 +1,8 @@
 import { Outlet, useLocation } from 'react-router'
 
 import { ErrorBoundary } from '../components/ErrorBoundary'
+import { MotionProvider } from '../components/motion/MotionProvider'
+import { PageTransition } from '../components/motion/PageTransition'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { ToastProvider } from '../features/toast/ToastProvider'
 import { Footer } from './Footer'
@@ -14,25 +16,29 @@ export function RootLayout() {
   const location = useLocation()
 
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <div className="flex min-h-screen flex-col">
-          <a
-            href="#obsah"
-            className="bg-primary text-on-primary sr-only rounded-lg px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
-          >
-            Přeskočit na obsah
-          </a>
-          <Header />
-          <div id="obsah" className="flex-1">
-            {/* Klíč podle adresy: po přechodu na jinou stránku se chybový stav zruší. */}
-            <ErrorBoundary key={location.pathname}>
-              <Outlet />
-            </ErrorBoundary>
+    <MotionProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <div className="flex min-h-screen flex-col">
+            <a
+              href="#obsah"
+              className="bg-primary text-on-primary sr-only rounded-lg px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+            >
+              Přeskočit na obsah
+            </a>
+            <Header />
+            <div id="obsah" className="flex-1">
+              {/* Klíč podle adresy: po přechodu na jinou stránku se chybový stav zruší. */}
+              <ErrorBoundary key={location.pathname}>
+                <PageTransition key={location.pathname}>
+                  <Outlet />
+                </PageTransition>
+              </ErrorBoundary>
+            </div>
+            <Footer />
           </div>
-          <Footer />
-        </div>
-      </AuthProvider>
-    </ToastProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </MotionProvider>
   )
 }

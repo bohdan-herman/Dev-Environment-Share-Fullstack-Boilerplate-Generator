@@ -110,7 +110,9 @@ describe('ProjectCard', () => {
     renderCard(makeProject())
 
     // Odkaz nemá vlastní obrys, rámeček dostane karta (Tailwind has-[a:focus-visible]).
-    expect(screen.getByRole('listitem')).toHaveClass('has-[a:focus-visible]:ring-2')
+    expect(screen.getByRole('listitem').firstElementChild).toHaveClass(
+      'has-[a:focus-visible]:ring-2',
+    )
   })
 
   it('bez popisu, jazyka a licence ukáže náhradní texty', () => {

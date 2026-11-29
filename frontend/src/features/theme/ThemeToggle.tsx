@@ -1,4 +1,7 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
+
+import { MoonIcon, SunIcon } from '../../components/icons'
 
 import { applyTheme, getTheme, type Theme } from './theme'
 
@@ -19,11 +22,21 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="text-fg-muted hover:bg-surface hover:text-fg rounded-lg p-2"
+      className="text-fg-muted hover:bg-surface hover:text-fg relative grid size-9 place-items-center overflow-hidden rounded-lg"
     >
-      <span aria-hidden="true" className="block size-5 text-center leading-5">
-        {theme === 'dark' ? '☀' : '☾'}
-      </span>
+      {/* Ikona se při přepnutí otočí a vymění. */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={theme}
+          initial={{ rotate: -90, scale: 0.5, opacity: 0 }}
+          animate={{ rotate: 0, scale: 1, opacity: 1 }}
+          exit={{ rotate: 90, scale: 0.5, opacity: 0 }}
+          transition={{ duration: 0.25 }}
+          className="block"
+        >
+          {theme === 'dark' ? <SunIcon className="size-5" /> : <MoonIcon className="size-5" />}
+        </motion.span>
+      </AnimatePresence>
     </button>
   )
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { FormEvent } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import { Spinner } from './Spinner'
 describe('Button', () => {
   it.each([
     ['primary', 'bg-primary'],
-    ['secondary', 'bg-surface-raised'],
+    ['secondary', 'bg-surface-raised/70'],
     ['danger', 'text-danger'],
     ['ghost', 'text-link'],
   ] as const)('varianta %s má třídu %s', (variant, className) => {
@@ -226,7 +226,31 @@ describe('Badge, Card, EmptyState', () => {
 
     const card = screen.getByRole('listitem')
     expect(card).toHaveTextContent('Obsah')
-    expect(card).toHaveClass('hover:shadow-sm')
+    expect(card).toHaveClass('hover:-translate-y-0.5')
+  })
+
+  it('interaktivní karta si pamatuje polohu kurzoru pro světelný efekt', () => {
+    render(
+      <Card interactive data-testid="karta">
+        Obsah
+      </Card>,
+    )
+    const card = screen.getByTestId('karta')
+    card.getBoundingClientRect = () => ({ left: 10, top: 20 }) as DOMRect
+
+    fireEvent.pointerMove(card, { clientX: 110, clientY: 70 })
+
+    expect(card.style.getPropertyValue('--mx')).toBe('100px')
+    expect(card.style.getPropertyValue('--my')).toBe('50px')
+  })
+
+  it('obyčejná karta polohu kurzoru nesleduje', () => {
+    render(<Card data-testid="karta">Obsah</Card>)
+    const card = screen.getByTestId('karta')
+
+    fireEvent.pointerMove(card, { clientX: 110, clientY: 70 })
+
+    expect(card.style.getPropertyValue('--mx')).toBe('')
   })
 
   it('EmptyState ukáže nadpis, popis a akci', async () => {

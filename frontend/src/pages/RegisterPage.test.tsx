@@ -90,21 +90,21 @@ describe('RegisterPage – kontrola v prohlížeči', () => {
 })
 
 describe('RegisterPage – odeslání', () => {
-  it('úspěšná registrace přihlásí uživatele a přesměruje na úvodní stránku', async () => {
+  it('úspěšná registrace přihlásí uživatele a přesměruje na moje projekty', async () => {
     const fetchMock = mockFetch({
       ...ANONYMOUS,
       'POST /api/auth/register': { status: 201, body: TEST_USER },
       'POST /api/auth/login': tokenResponse(),
       '/api/auth/me': { status: 200, body: TEST_USER },
-      '/api/health': { status: 200 },
-      '/api/health/db': { status: 200 },
+      '/api/projects/mine': { status: 200, body: [] },
     })
     const { router } = await openRegister()
 
     await fillAndSubmit(VALID)
 
     expect(await screen.findByText(/Přihlášen jako/)).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.pathname).toBe('/projects')
+    expect(await screen.findByRole('heading', { name: 'Moje projekty' })).toBeInTheDocument()
     const index = fetchMock.mock.calls.findIndex(([url]) => url === '/api/auth/register')
     expect(fetchCall(fetchMock, index).body).toEqual({
       email: 'jan@example.cz',

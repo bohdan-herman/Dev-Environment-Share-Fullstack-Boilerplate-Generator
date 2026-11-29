@@ -26,7 +26,10 @@ function renderLogin(path = '/login') {
           <ProtectedRoute />
         </AuthProvider>
       ),
-      children: [{ path: '/projekty', element: <p>Moje projekty</p> }],
+      children: [
+        { path: '/projekty', element: <p>Moje projekty</p> },
+        { path: '/projects', element: <p>Seznam projektů</p> },
+      ],
     },
     {
       path: '/login',
@@ -81,7 +84,7 @@ describe('LoginPage', () => {
     expect(screen.getByText(/Zadejte platný e-mail/)).toBeInTheDocument()
   })
 
-  it('úspěšné přihlášení odešle údaje a přesměruje na úvodní stránku', async () => {
+  it('úspěšné přihlášení odešle údaje a přesměruje na moje projekty', async () => {
     const fetchMock = mockFetch({
       ...ANONYMOUS,
       'POST /api/auth/login': tokenResponse(),
@@ -92,7 +95,7 @@ describe('LoginPage', () => {
 
     await fillAndSubmit(' jan@example.cz ', 'Heslo123')
 
-    expect(await screen.findByText('Úvodní stránka')).toBeInTheDocument()
+    expect(await screen.findByText('Seznam projektů')).toBeInTheDocument()
     const index = fetchMock.mock.calls.findIndex(([url]) => url === '/api/auth/login')
     expect(fetchCall(fetchMock, index).body).toEqual({
       email: 'jan@example.cz',
@@ -153,7 +156,7 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Přihlašuji…' })).toBeDisabled()
   })
 
-  it('přihlášeného uživatele přesměruje pryč', async () => {
+  it('přihlášeného uživatele přesměruje na jeho projekty', async () => {
     mockFetch({
       'POST /api/auth/refresh': tokenResponse(),
       '/api/auth/me': { status: 200, body: TEST_USER },
@@ -161,7 +164,7 @@ describe('LoginPage', () => {
 
     renderLogin()
 
-    expect(await screen.findByText('Úvodní stránka')).toBeInTheDocument()
+    expect(await screen.findByText('Seznam projektů')).toBeInTheDocument()
   })
 
   it('obsahuje odkaz na registraci', async () => {

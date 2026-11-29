@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { AFTER_LOGIN_PATH } from '../features/auth/redirect'
 import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
 import {
@@ -17,7 +18,8 @@ import {
 /** Kam se vrátit po přihlášení – stránka, ze které ProtectedRoute uživatele poslal. */
 function redirectTarget(location: Location): string {
   const from = (location.state as { from?: Location } | null)?.from
-  return from ? `${from.pathname}${from.search}` : '/'
+  // Bez cílové stránky jde uživatel rovnou na své projekty.
+  return from ? `${from.pathname}${from.search}` : AFTER_LOGIN_PATH
 }
 
 export function LoginPage() {

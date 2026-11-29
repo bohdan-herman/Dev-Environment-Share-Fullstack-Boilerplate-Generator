@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { deleteProject, getProject, type KeyFileInfo, type ProjectDetail } from '../api/projects'
+import { Reveal } from '../components/motion/Reveal'
 import { Alert } from '../components/ui/Alert'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -83,37 +84,41 @@ function ProjectView({ project }: { project: ProjectDetail }) {
 
   return (
     <article className="flex flex-col gap-8">
-      <header className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold break-all">{project.full_name}</h1>
-          <StatusBadge status={project.status} />
-        </div>
-        <p className="text-fg-muted">{project.description ?? 'Repozitář nemá popis.'}</p>
-        <a
-          href={project.repo_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonClasses('secondary', 'sm', 'self-start')}
-        >
-          Otevřít na GitHubu ↗
-        </a>
-      </header>
+      <Reveal as="div" className="flex flex-col gap-3">
+        <header className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold break-all">{project.full_name}</h1>
+            <StatusBadge status={project.status} />
+          </div>
+          <p className="text-fg-muted">{project.description ?? 'Repozitář nemá popis.'}</p>
+          <a
+            href={project.repo_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClasses('secondary', 'sm', 'self-start')}
+          >
+            Otevřít na GitHubu ↗
+          </a>
+        </header>
+      </Reveal>
 
-      <Card as="section" aria-label="Údaje o repozitáři">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Fact label="Jazyk" value={project.primary_language ?? 'neuveden'} />
-          <Fact label="Licence" value={licenseLabel(project.license_spdx)} />
-          <Fact label="Hvězdy" value={formatNumber(project.stars)} />
-          <Fact label="Větev" value={project.default_branch} />
-        </dl>
-      </Card>
+      <Reveal delay={0.08}>
+        <Card as="section" aria-label="Údaje o repozitáři" className="p-5">
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Fact label="Jazyk" value={project.primary_language ?? 'neuveden'} />
+            <Fact label="Licence" value={licenseLabel(project.license_spdx)} />
+            <Fact label="Hvězdy" value={formatNumber(project.stars)} />
+            <Fact label="Větev" value={project.default_branch} />
+          </dl>
+        </Card>
+      </Reveal>
 
-      <section className="flex flex-col gap-3">
+      <Reveal as="section" delay={0.14} className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Klíčové soubory</h2>
         <KeyFiles files={project.key_files} />
-      </section>
+      </Reveal>
 
-      <section className="flex flex-col gap-3">
+      <Reveal as="section" delay={0.2} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Struktura</h2>
           <p className="text-fg-subtle text-sm">
@@ -125,7 +130,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         )}
         <FileTree items={project.file_tree} />
         <p className="text-fg-subtle text-sm">Přidáno {formatDate(project.created_at)}</p>
-      </section>
+      </Reveal>
 
       {isOwner && (
         <section className="border-border flex flex-col gap-3 border-t pt-6">

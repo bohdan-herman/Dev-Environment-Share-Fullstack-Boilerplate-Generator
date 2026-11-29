@@ -63,13 +63,14 @@ u všech dvojic.
 
 ## 3. Typografie
 
-Používá se **systémové písmo** (`system-ui`) – načte se okamžitě, nestahuje se z cizích
-serverů (žádné sledování přes Google Fonts) a vypadá přirozeně v každém systému.
-Kód, cesty k souborům a odkazy na repozitáře používají neproporcionální písmo (`ui-monospace`).
+Text používá písmo **Inter**, kód, cesty k souborům a odkazy na repozitáře neproporcionální
+**JetBrains Mono**. Obě písma jsou součástí balíčku aplikace (`@fontsource-variable/*`), takže
+se nestahují z cizích serverů (žádné sledování přes Google Fonts). Dokud se nenačtou, zobrazí
+se systémové písmo (`system-ui`, `ui-monospace`).
 
 | Úroveň | Třída | Velikost | Použití |
 |---|---|---|---|
-| Nadpis stránky | `text-2xl font-bold` (úvod `text-4xl`) | 24 px | jeden na stránku (`h1`) |
+| Nadpis stránky | `text-3xl font-bold` (úvod `text-4xl` až `text-6xl`) | 30 px | jeden na stránku (`h1`) |
 | Nadpis sekce | `text-lg font-semibold` | 18 px | sekce detailu (`h2`) |
 | Nadpis karty | `font-semibold` | 16 px | název projektu v kartě |
 | Text | `text-base` | 16 px | odstavce, formuláře |
@@ -86,7 +87,48 @@ Kód, cesty k souborům a odkazy na repozitáře používají neproporcionální
   plochy oddělují ohraničením.
 - **Fokus** – obrys 2 px v barvě `focus` s odsazením 2 px (`focus-visible`).
 
-## 5. Komponenty
+## 5. Animace a 3D
+
+Animace mají rozhraní oživit, ne zdržovat: jsou krátké (0,3–0,7 s), používají jednotný
+dojezd `EASE_OUT` a nikdy neblokují ovládání.
+
+| Prvek | Animace | Kde |
+|---|---|---|
+| Přechod mezi stránkami | obsah vyjede o 10 px a prolne se | `PageTransition` v `RootLayout` |
+| Nadpis úvodu | „píše se“ znak po znaku s kurzorem jako v editoru kódu | `TypewriterHeading` |
+| Nadpisy a sekce | vyjetí zespodu s rozostřením, při dorolování na obrazovku | `Reveal` |
+| Seznam projektů | karty se objevují postupně jedna po druhé | `Stagger`, `StaggerItem` |
+| Jak to funguje | kroky se objevují při rolování jeden po druhém; vpravo zůstává na místě ukázka, která přehraje, co aktivní krok udělá (vložení odkazu, AI konfigurace, spuštění) | `HowItWorks`, `StepVisuals` |
+| Spojovací čára | čára spojuje bloky úvodní stránky (`data-flow-stop`); při rolování se shora dolů vykresluje barevným přechodem a uzly u bloků se rozsvěcují (jen široké obrazovky) | `FlowLine` |
+| Karty | při najetí se zvednou a pod kurzorem se rozsvítí „reflektor“ | `Card interactive` |
+| Hlavní tlačítko | záře pod tlačítkem, při najetí přes něj přejede odlesk, stisk tlačítko zmenší | `buttonClasses` |
+| Hlavička | nahoře průhledná, po odrolování poloprůhledná s rozostřením | `Header` |
+| Navigace | podklad aktivní položky se plynule přesune | `Header` |
+| Přepínač režimu | ikona slunce/měsíce se otočí | `ThemeToggle` |
+| Pozadí úvodu a přihlášení | mřížka a pomalu plující barevné záře | `Backdrop` |
+
+Animace zajišťuje knihovna [Motion](https://motion.dev).
+
+**3D scéna** ([`features/three`](../frontend/src/features/three)) je postavená na three.js
+a React Three Fiber. Zobrazuje symbol aplikace: skleněný kontejner (izolované prostředí)
+se zářícím jádrem, kolem kterého na dvou drahách obíhají moduly projektu, v pozadí plují
+částice. Scéna se natáčí za kurzorem a barvy se řídí světlým či tmavým režimem. Je na úvodní
+stránce a na širokých obrazovkách u přihlášení a registrace.
+
+- Vše je složené z geometrie three.js, žádné modely ani textury se nestahují. Odlesky dává
+  vygenerovaná „místnost“ (`RoomEnvironment`).
+- three.js se načítá líně jako samostatný soubor, takže nezdržuje první načtení stránky.
+  Než scéna vykreslí první snímek, je vidět statická náhrada a pak se scéna plynule prolne.
+- Mimo obrazovku se vykreslování pozastaví (šetří procesor i baterii). Na úzkém displeji
+  kamera ustoupí, aby se dráhy vešly.
+- Bez WebGL zůstane statická náhrada. Pro čtečky obrazovky je scéna skrytá (`aria-hidden`).
+
+**Omezení pohybu:** když má uživatel v systému zapnuté „Omezit pohyb“
+(`prefers-reduced-motion`), animace pohybu se vypnou (`MotionConfig reducedMotion="user"`,
+CSS pravidlo v `index.css`), 3D scéna vykreslí jen jeden statický snímek, nadpis se zobrazí
+celý najednou, ukázky kroků ukážou rovnou výsledek a spojovací čára je vykreslená celá.
+
+## 6. Komponenty
 
 | Komponenta | Varianty / stavy | Etapa |
 |---|---|---|
@@ -100,9 +142,9 @@ Kód, cesty k souborům a odkazy na repozitáře používají neproporcionální
 | `ConfirmDialog` | potvrzení smazání | 27 |
 | `Toast` | krátké oznámení po akci | 28 |
 
-## 6. Wireframy hlavních obrazovek
+## 7. Wireframy hlavních obrazovek
 
-### 6.1 Rozvržení (všechny stránky)
+### 7.1 Rozvržení (všechny stránky)
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -117,24 +159,31 @@ Kód, cesty k souborům a odkazy na repozitáře používají neproporcionální
 Mobil: navigace se schová do tlačítka ☰, které otevře menu pod hlavičkou.
 ```
 
-### 6.2 Úvodní stránka
+### 7.2 Úvodní stránka
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│        Spusťte cizí projekt bez zdlouhavého nastavování       │  h1
-│   Vložte odkaz na repozitář – připravíme popis a konfiguraci  │
-│          [ Začít zdarma ]     [ Přihlásit se ]                │
+│  Spusťte cizí projekt          │                              │
+│  bez zdlouhavého               │      3D scéna (kontejner     │  h1 se „píše“
+│  nastavování▌                  │      s obíhajícími moduly)   │
+│  Vložte odkaz na repozitář…    │                              │
+│  [ Začít zdarma → ] [ Mám účet ]                              │
 ├──────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐        │
-│  │ 1. Vložte    │  │ 2. AI připraví│  │ 3. Spusťte   │        │  jak to funguje
-│  │    odkaz     │  │  konfiguraci │  │  a sdílejte  │        │
-│  └──────────────┘  └──────────────┘  └──────────────┘        │
+│  Repozitář přečteme za vás     │  ┌ terminál ───────────────┐ │  ukázka
+│  popis toho, co se z odkazu    │  │ ✓ Repozitář ověřen …    │ │
+│  zjistí                        │  └─────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────┤
-│  Stav služeb: ● Backend v pořádku  ● Databáze v pořádku       │
+│                     Jak to funguje                            │
+│  01 Vložte odkaz               │  ┌ ukázka aktivního kroku ─┐ │  kroky se objevují
+│  (při rolování další kroky)    │  │ (zůstává na místě)      │ │  při rolování
+│  02 AI připraví konfiguraci    │  └─────────────────────────┘ │
+│  03 Spusťte a sdílejte         │                              │
 └──────────────────────────────────────────────────────────────┘
+Bloky spojuje čára s uzly, která se při rolování vykresluje (jen široké obrazovky).
+Mobil: vše pod sebou, ukázka každého kroku je přímo pod jeho textem.
 ```
 
-### 6.3 Přihlášení a registrace
+### 7.3 Přihlášení a registrace
 
 ```
             ┌──────────────────────────────┐
@@ -152,7 +201,7 @@ Mobil: navigace se schová do tlačítka ☰, které otevře menu pod hlavičkou
 Registrace navíc: Uživatelské jméno, Heslo znovu, nápovědy pod poli.
 ```
 
-### 6.4 Přidání projektu
+### 7.4 Přidání projektu
 
 ```
 ← Moje projekty
@@ -164,7 +213,7 @@ Stačí odkaz z adresního řádku nebo z tlačítka Code.
 [            Přidat projekt            ]   → při odesílání: ◌ Načítám repozitář z GitHubu…
 ```
 
-### 6.5 Moje projekty
+### 7.5 Moje projekty
 
 ```
 Moje projekty                                   [ + Přidat projekt ]
@@ -177,7 +226,7 @@ Prázdný stav: ilustrace + „Zatím nemáte žádný projekt“ + [ Přidat pr
 Načítání: tři šedé zástupné karty (skeleton).
 ```
 
-### 6.6 Detail projektu
+### 7.6 Detail projektu
 
 ```
 ← Moje projekty
@@ -196,7 +245,7 @@ Struktura
 [ Smazat projekt ]  → potvrzovací dialog
 ```
 
-## 7. Uživatelská cesta
+## 8. Uživatelská cesta
 
 ```mermaid
 flowchart LR

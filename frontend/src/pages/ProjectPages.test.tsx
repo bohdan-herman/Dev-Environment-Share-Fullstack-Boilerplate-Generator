@@ -270,7 +270,8 @@ describe('ProjectDetailPage', () => {
     expect(await screen.findByText(/uložena je jen část struktury/)).toBeInTheDocument()
     const tree = screen.getByRole('list', { name: 'Struktura repozitáře' })
     await userEvent.click(within(tree).getByText('typer/'))
-    expect(within(tree).getByText('main.py')).toBeVisible()
+    // Sekce se objevuje animací (prolnutí), proto se na viditelnost čeká.
+    await waitFor(() => expect(within(tree).getByText('main.py')).toBeVisible())
   })
 
   it('projekt bez licence a jazyka ukáže "neuvedena"', async () => {
