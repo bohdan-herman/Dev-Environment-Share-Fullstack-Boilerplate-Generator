@@ -177,7 +177,7 @@ describe('MyProjectsPage', () => {
     renderRoute('/projects')
 
     expect(await screen.findByText(/Zatím nemáte žádný projekt/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Přidejte první' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Přidat první projekt' })).toHaveAttribute(
       'href',
       '/projects/new',
     )
@@ -197,7 +197,8 @@ describe('MyProjectsPage', () => {
 
     renderRoute('/projects')
 
-    expect(await screen.findByText('Načítání projektů…')).toHaveAttribute('role', 'status')
+    const loading = await screen.findByText('Načítání projektů…')
+    expect(loading.closest('[role="status"]')).not.toBeNull()
   })
 
   it('chybu serveru ukáže jako hlášku', async () => {
@@ -223,11 +224,12 @@ describe('ProjectDetailPage', () => {
       'href',
       'https://github.com/fastapi/typer',
     )
-    expect(screen.getByText('MIT')).toBeInTheDocument()
-    expect(screen.getByText('master')).toBeInTheDocument()
-    expect(screen.getByText('README.md')).toBeInTheDocument()
-    expect(screen.getByText(/6,0 kB · oříznuto/)).toBeInTheDocument()
-    expect(screen.getByText(/příliš velký/)).toBeInTheDocument()
+    const facts = screen.getByRole('region', { name: 'Údaje o repozitáři' })
+    expect(facts).toHaveTextContent('MIT')
+    expect(facts).toHaveTextContent('master')
+    expect(screen.getAllByText('README.md').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('oříznuto')).toBeInTheDocument()
+    expect(screen.getByText('příliš velký')).toBeInTheDocument()
     expect(screen.getByText('2 souborů, 1 složek')).toBeInTheDocument()
   })
 
@@ -247,7 +249,13 @@ describe('ProjectDetailPage', () => {
 
     renderRoute(`/projects/${PROJECT.id}`)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Projekt nebyl nalezen.')
+    expect(
+      await screen.findByRole('heading', { name: 'Projekt nebyl nalezen' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Zpět na moje projekty' })).toHaveAttribute(
+      'href',
+      '/projects',
+    )
   })
 
   it('cizí projekt nenabízí smazání', async () => {
@@ -260,27 +268,33 @@ describe('ProjectDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Smazat projekt' })).not.toBeInTheDocument()
   })
 
-  it('smaže projekt až po potvrzení a vrátí se na seznam', async () => {
+  it('smaže projekt až po potvrzení v dialogu a vrátí se na seznam', async () => {
     const fetchMock = mockApi({
       [`/api/projects/${PROJECT.id}`]: { status: 200, body: PROJECT },
       [`DELETE /api/projects/${PROJECT.id}`]: { status: 204 },
       '/api/projects/mine': { status: 200, body: [] },
     })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const { router } = renderRoute(`/projects/${PROJECT.id}`)
-    const button = await screen.findByRole('button', { name: 'Smazat projekt' })
-
-    await userEvent.click(button)
     const deleted = () =>
       fetchMock.mock.calls.some(
         ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
       )
+
+    // Zrušení v dialogu nic nesmaže.
+    await userEvent.click(await screen.findByRole('button', { name: 'Smazat projekt' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Smazat projekt?' })
+    expect(dialog).toHaveTextContent('fastapi/typer')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Zrušit' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(deleted()).toBe(false)
 
-    await userEvent.click(button)
+    // Potvrzení smaže a vrátí na seznam.
+    await userEvent.click(screen.getByRole('button', { name: 'Smazat projekt' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Smazat' }),
+    )
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/projects'))
-    expect(confirm).toHaveBeenCalledWith('Opravdu smazat projekt fastapi/typer?')
     expect(deleted()).toBe(true)
   })
 
@@ -293,14 +307,17 @@ describe('ProjectDetailPage', () => {
         'Smazat projekt může jen jeho autor.',
       ),
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderRoute(`/projects/${PROJECT.id}`)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Smazat projekt' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Smazat' }),
+    )
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Smazat projekt může jen jeho autor.',
     )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'fastapi/typer' })).toBeInTheDocument()
   })
 })
