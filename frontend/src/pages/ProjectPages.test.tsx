@@ -201,6 +201,18 @@ describe('MyProjectsPage', () => {
     expect(loading.closest('[role="status"]')).not.toBeNull()
   })
 
+  it('po chybě jde načtení zopakovat', async () => {
+    mockApi({
+      '/api/projects/mine': [new TypeError('Failed to fetch'), { status: 200, body: [PROJECT] }],
+    })
+    renderRoute('/projects')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Zkusit znovu' }))
+
+    expect(await screen.findByRole('link', { name: 'fastapi/typer' })).toBeInTheDocument()
+    expect(screen.getByText('Počet projektů: 1')).toBeInTheDocument()
+  })
+
   it('chybu serveru ukáže jako hlášku', async () => {
     mockApi({ '/api/projects/mine': new TypeError('Failed to fetch') })
 
@@ -231,6 +243,34 @@ describe('ProjectDetailPage', () => {
     expect(screen.getByText('oříznuto')).toBeInTheDocument()
     expect(screen.getByText('příliš velký')).toBeInTheDocument()
     expect(screen.getByText('2 souborů, 1 složek')).toBeInTheDocument()
+  })
+
+  it('během načítání detailu ukáže zástupný obsah', async () => {
+    const respond = mockApi({})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        input.toString() === `/api/projects/${PROJECT.id}`
+          ? new Promise<Response>(() => {})
+          : respond(input, init),
+      ),
+    )
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    expect(await screen.findByText('Načítání projektu…')).toBeInTheDocument()
+  })
+
+  it('velký repozitář upozorní na neúplnou strukturu a strom jde rozbalit', async () => {
+    mockApi({
+      [`/api/projects/${PROJECT.id}`]: { status: 200, body: makeProject({ tree_truncated: true }) },
+    })
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    expect(await screen.findByText(/uložena je jen část struktury/)).toBeInTheDocument()
+    const tree = screen.getByRole('list', { name: 'Struktura repozitáře' })
+    await userEvent.click(within(tree).getByText('typer/'))
+    expect(within(tree).getByText('main.py')).toBeVisible()
   })
 
   it('projekt bez licence a jazyka ukáže "neuvedena"', async () => {
