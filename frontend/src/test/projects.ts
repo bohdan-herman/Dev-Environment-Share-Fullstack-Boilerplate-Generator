@@ -1,0 +1,34 @@
+import type { ProjectDetail } from '../api/projects'
+import { TEST_USER } from './utils'
+
+/** Testovací projekt – detail tak, jak ho vrací backend. */
+export function makeProject(overrides: Partial<ProjectDetail> = {}): ProjectDetail {
+  return {
+    id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    owner_id: TEST_USER.id,
+    repo_url: 'https://github.com/fastapi/typer',
+    repo_owner: 'fastapi',
+    repo_name: 'typer',
+    full_name: 'fastapi/typer',
+    description: 'Typer, build great CLIs.',
+    primary_language: 'Python',
+    license_spdx: 'MIT',
+    stars: 20511,
+    status: 'draft',
+    created_at: '2026-11-22T10:00:00Z',
+    updated_at: '2026-11-22T10:00:00Z',
+    default_branch: 'master',
+    file_tree: [
+      { path: 'README.md', type: 'file', size: 14500 },
+      { path: 'typer', type: 'dir', size: null },
+      { path: 'typer/main.py', type: 'file', size: 2000 },
+    ],
+    key_files: [
+      { path: 'README.md', size: 14500, truncated: false, skipped: null },
+      { path: 'pyproject.toml', size: 6100, truncated: true, skipped: null },
+      { path: 'logo.png', size: 5_000_000, truncated: false, skipped: 'too_large' },
+    ],
+    tree_truncated: false,
+    ...overrides,
+  }
+}

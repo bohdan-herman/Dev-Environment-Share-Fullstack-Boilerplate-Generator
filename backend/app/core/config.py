@@ -1,0 +1,80 @@
+"""Konfigurace aplikace načítaná z proměnných prostředí a souboru .env."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = BACKEND_DIR.parent
+
+# Výchozí klíč pro vývoj. V produkci musí být nastaven vlastní (proměnná JWT_SECRET_KEY).
+DEV_JWT_SECRET = "dev-nebezpecny-klic-jen-pro-vyvoj-zmenit"
+
+
+class Settings(BaseSettings):
+    """Nastavení aplikace. Každou hodnotu lze přepsat proměnnou prostředí se stejným názvem."""
+
+    # Načítá se .env v kořeni repozitáře a případně backend/.env (ten má přednost).
+    model_config = SettingsConfigDict(
+        env_file=(ROOT_DIR / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Dev Environment Share"
+    environment: Literal["development", "test", "production"] = "development"
+    debug: bool = False
+    api_prefix: str = "/api"
+    # Adresy frontendu, které smí volat API z prohlížeče (CORS), zapisují se jako JSON seznam.
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+    database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare"
+    test_database_url: str = "postgresql+psycopg://devshare:devshare@localhost:5432/devshare_test"
+
+    # Náročnost bcrypt (2^n opakování). 12 je bezpečný výchozí stav,
+    # testy používají 4 kvůli rychlosti.
+    bcrypt_rounds: int = Field(default=12, ge=4, le=16)
+
+    # Podepisování JWT tokenů.
+    jwt_secret_key: str = DEV_JWT_SECRET
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=24 * 60)
+
+    # Refresh token v httpOnly cookie (JavaScript k němu nemá přístup).
+    refresh_token_expire_days: int = Field(default=14, ge=1, le=90)
+    refresh_cookie_name: str = "refresh_token"
+    # Secure = cookie jen přes HTTPS. Lokálně běží HTTP, v produkci musí být true.
+    refresh_cookie_secure: bool = False
+    # "none" je potřeba, když frontend a backend běží na různých doménách (Netlify + VPS).
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+
+    # GitHub API. Bez tokenu je limit 60 požadavků za hodinu, s tokenem 5000.
+    github_api_url: str = "https://api.github.com"
+    github_token: str | None = None
+    github_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    # Falešný GitHub pro end-to-end testy (app/modules/projects/github_fake.py).
+    github_fake: bool = False
+
+    @model_validator(mode="after")
+    def check_production_security(self) -> Self:
+        """Kontrola bezpečnostního nastavení (tajný klíč, cookie)."""
+        if self.environment == "production" and (
+            self.jwt_secret_key == DEV_JWT_SECRET or len(self.jwt_secret_key) < 32
+        ):
+            raise ValueError("V produkci nastavte JWT_SECRET_KEY (alespoň 32 znaků).")
+        if self.environment == "production" and not self.refresh_cookie_secure:
+            raise ValueError("V produkci musí být REFRESH_COOKIE_SECURE=true.")
+        if self.environment == "production" and self.github_fake:
+            raise ValueError("V produkci nesmí být zapnuté GITHUB_FAKE.")
+        if self.refresh_cookie_samesite == "none" and not self.refresh_cookie_secure:
+            raise ValueError("REFRESH_COOKIE_SAMESITE=none vyžaduje REFRESH_COOKIE_SECURE=true.")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Vrátí jednu sdílenou instanci nastavení (načte se jen jednou)."""
+    return Settings()

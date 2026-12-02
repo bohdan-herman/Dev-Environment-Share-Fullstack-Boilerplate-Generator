@@ -1,0 +1,5 @@
+Migrace databáze (Alembic).
+
+- nová migrace: alembic revision --autogenerate -m "popis"
+- aplikace migrací: alembic upgrade head
+- vrácení poslední migrace: alembic downgrade -1

@@ -1,0 +1,181 @@
+# Architektura aplikace
+
+Dokument popisuje návrh architektury aplikace **Dev Environment Share + Fullstack Boilerplate
+Generator**: rozdělení na části, moduly serveru, hlavní toky dat a důvody výběru technologií.
+
+## 1. Přehled
+
+Aplikace se skládá ze tří částí:
+
+| Část | Technologie | Úloha |
+|---|---|---|
+| **Frontend** | React, TypeScript, Tailwind CSS | webové rozhraní běžící v prohlížeči uživatele |
+| **Backend** | Python, FastAPI | REST API, business logika, komunikace s externími službami |
+| **Databáze** | PostgreSQL | trvalé uložení uživatelů, projektů a dalších dat |
+
+Frontend komunikuje s backendem výhradně přes REST API ve formátu JSON pod prefixem `/api`.
+Backend je jediná část, která přistupuje k databázi a k externím službám (GitHub API, Claude API,
+Stripe, Docker).
+
+```mermaid
+flowchart LR
+    U([Uživatel v prohlížeči]) --> FE[Frontend<br/>React + Tailwind]
+    FE -- "REST API /api (JSON)" --> BE[Backend<br/>FastAPI]
+    BE --> DB[(PostgreSQL)]
+    BE --> GH[GitHub API]
+    BE -.-> AI[Claude API]
+    BE -.-> ST[Stripe]
+    BE -.-> DK[Docker<br/>izolované kontejnery]
+```
+
+Plné čáry označují části, které vznikají ve výstupu 1. Přerušované čáry jsou části dalších výstupů.
+
+## 2. Modulární monolit
+
+Backend je navržen jako **modulární monolit**: jeden serverový proces s jednou databází, jehož kód
+je rozdělen do samostatných modulů. Každý modul má vlastní router (endpointy), schémata
+(validace vstupů a výstupů), service vrstvu (logika) a modely (databázové tabulky).
+
+**Proč ne mikroslužby:** projekt vyvíjí jeden vývojář a poběží na jednom serveru. Monolit je
+jednodušší na vývoj, testování i nasazení, nepotřebuje komunikaci mezi službami ani více databází.
+Díky rozdělení do modulů zůstává kód přehledný a v budoucnu lze modul případně oddělit.
+
+### Moduly
+
+| Modul | Odpovědnost | Výstup |
+|---|---|---|
+| `auth` | registrace, přihlášení, JWT tokeny, ochrana endpointů | 1 |
+| `users` | uživatelský účet a profil | 1 |
+| `projects` | přidání projektu odkazem, načtení metadat a struktury repozitáře | 1 |
+| `ai` | napojení na Claude API, generování popisu a konfigurace | 2 |
+| `runner` | lokální spuštění, později spuštění v kontejneru na serveru | 2, 4 |
+| `feed` | veřejný feed, vyhledávání a filtry | 3 |
+| `social` | hodnocení a komentáře | 3 |
+| `generator` | generátor boilerplate z promptu a formuláře | 3 |
+| `payments` | předplatné, platby přes Stripe, limity analýz | 3 |
+
+```mermaid
+flowchart TB
+    subgraph core[core – sdílené jádro]
+        CFG[config]
+        DBS[database]
+        SEC[security]
+        ERR[errors]
+    end
+    subgraph modules[modules]
+        AUTH[auth]
+        USERS[users]
+        PROJ[projects]
+        AIM[ai]
+        RUN[runner]
+        FEED[feed]
+        SOC[social]
+        GEN[generator]
+        PAY[payments]
+    end
+    AUTH --> USERS
+    PROJ --> USERS
+    AIM --> PROJ
+    RUN --> PROJ
+    FEED --> PROJ
+    SOC --> PROJ
+    PAY --> USERS
+    modules --> core
+```
+
+**Pravidla závislostí:**
+
+- moduly smí používat sdílené jádro `core` (konfigurace, připojení k DB, bezpečnost, chyby),
+- modul smí volat jiný modul jen přes jeho service vrstvu, nikdy přímo přes jeho router,
+- `core` nezávisí na žádném modulu.
+
+### Vrstvy uvnitř modulu
+
+```mermaid
+flowchart LR
+    R[router.py<br/>HTTP endpointy] --> S[service.py<br/>logika]
+    R --> SC[schemas.py<br/>Pydantic validace]
+    S --> M[models.py<br/>SQLAlchemy tabulky]
+    S --> EXT[klienti externích služeb]
+```
+
+## 3. Hlavní toky
+
+### 3.1 Registrace a přihlášení
+
+1. Uživatel odešle e-mail, uživatelské jméno a heslo na `POST /api/auth/register`.
+2. Backend ověří vstup, heslo uloží pouze jako hash (bcrypt).
+3. Při přihlášení (`POST /api/auth/login`) backend vydá krátkodobý **access token** (JWT) a
+   dlouhodobý **refresh token** v cookie `HttpOnly`, ke kterému JavaScript nemá přístup.
+4. Frontend posílá access token v hlavičce `Authorization: Bearer ...`; po jeho vypršení
+   získá nový přes `POST /api/auth/refresh`.
+
+### 3.2 Přidání projektu odkazem na repozitář
+
+```mermaid
+sequenceDiagram
+    actor U as Uživatel
+    participant FE as Frontend
+    participant BE as Backend (projects)
+    participant GH as GitHub API
+    participant DB as PostgreSQL
+
+    U->>FE: vloží odkaz na repozitář
+    FE->>BE: POST /api/projects {repo_url}
+    BE->>BE: ověření přihlášení a normalizace odkazu
+    BE->>GH: metadata repozitáře
+    GH-->>BE: název, popis, jazyk, licence
+    BE->>GH: strom souborů a klíčové soubory
+    GH-->>BE: README, package.json, requirements.txt…
+    BE->>DB: uložení projektu (stav draft)
+    BE-->>FE: 201 Created + detail projektu
+    FE-->>U: zobrazí detail projektu
+```
+
+Uložená struktura a klíčové soubory slouží ve výstupu 2 jako vstup pro umělou inteligenci, takže
+se repozitář nemusí stahovat znovu.
+
+## 4. Struktura repozitáře
+
+```
+backend/
+  app/
+    main.py            vytvoření aplikace, registrace routerů
+    core/              config, database, security, errors
+    modules/<modul>/   router, schemas, service, models
+  alembic/             migrace databáze
+  tests/               testy (pytest)
+frontend/
+  src/
+    api/               klient pro volání backendu
+    components/ui/     znovupoužitelné komponenty
+    features/          funkční celky (auth, projects)
+    layouts/ pages/ routes/
+docs/                  technická dokumentace
+docker-compose.yml     PostgreSQL pro vývoj
+```
+
+## 5. Bezpečnost
+
+- hesla se ukládají jen jako hash (bcrypt), nikdy v čitelné podobě,
+- tajné údaje (klíče API, tajný klíč JWT, připojení k DB) jsou pouze v proměnných prostředí
+  a soubor `.env` se neukládá do repozitáře,
+- všechny vstupy validuje Pydantic, chyby mají jednotný formát a neprozrazují vnitřní detaily,
+- přidat projekt může jen přihlášený uživatel, smazat ho jen jeho vlastník,
+- přijímají se pouze odkazy na veřejné repozitáře; cizí kód se ve výstupu 1 nespouští, jen čte
+  přes GitHub API,
+- spouštění cizího kódu (výstup 4) poběží v izolovaných kontejnerech s omezenými prostředky.
+
+## 6. Výběr technologií
+
+| Technologie | Důvod |
+|---|---|
+| **FastAPI** | rychlý framework, automatická dokumentace API (Swagger), validace přes Pydantic, dobrá podpora AI knihoven |
+| **PostgreSQL + SQLAlchemy 2.0** | spolehlivá relační databáze, typ JSONB pro strukturu repozitáře, ORM s typovou kontrolou |
+| **Alembic** | verzované migrace databáze, lze je aplikovat i vrátit |
+| **React + TypeScript** | komponentový přístup, typová kontrola odhalí chyby už při psaní kódu |
+| **Tailwind CSS** | rychlá tvorba jednotného a responzivního rozhraní |
+| **JWT + refresh token v cookie** | bezstavové ověření požadavků, krátká platnost access tokenu snižuje riziko zneužití |
+| **Docker Compose** | stejné vývojové prostředí (PostgreSQL) na každém počítači i v CI |
+| **pytest, Vitest, Playwright** | testy backendu, frontendu a celé uživatelské cesty |
+| **GitHub Actions** | automatické spuštění lintu a testů při každém pushi |

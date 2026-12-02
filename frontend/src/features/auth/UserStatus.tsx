@@ -1,0 +1,57 @@
+import { Link, useNavigate } from 'react-router'
+
+import { Button } from '../../components/ui/Button'
+import { buttonClasses } from '../../components/ui/buttonStyles'
+import { cn } from '../../lib/cn'
+import { useToast } from '../toast/useToast'
+import { useAuth } from './useAuth'
+
+interface UserStatusProps {
+  /** Volá se po kliknutí na odkaz nebo odhlášení (např. zavře mobilní menu). */
+  onAction?: () => void
+  className?: string
+}
+
+/** Přihlášený uživatel s tlačítkem Odhlásit, nebo odkazy na přihlášení a registraci. */
+export function UserStatus({ onAction, className }: UserStatusProps) {
+  const { status, user, logout } = useAuth()
+  const navigate = useNavigate()
+  const { showToast } = useToast()
+
+  if (status === 'loading') return null
+
+  if (status === 'authenticated' && user) {
+    return (
+      <div className={cn('flex items-center gap-3 text-sm', className)}>
+        <span className="text-fg-muted">
+          Přihlášen jako <strong className="text-fg">{user.username}</strong>
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={async () => {
+            onAction?.()
+            // Nejdřív odejít z případné chráněné stránky, jinak by po odhlášení
+            // ProtectedRoute přesměrovala na přihlášení.
+            navigate('/')
+            await logout()
+            showToast('Byli jste odhlášeni.', 'info')
+          }}
+        >
+          Odhlásit
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className={cn('flex items-center gap-2 text-sm', className)}>
+      <Link to="/login" onClick={onAction} className={buttonClasses('ghost', 'sm')}>
+        Přihlásit se
+      </Link>
+      <Link to="/register" onClick={onAction} className={buttonClasses('primary', 'sm')}>
+        Registrace
+      </Link>
+    </div>
+  )
+}
