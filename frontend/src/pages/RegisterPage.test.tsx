@@ -172,3 +172,18 @@ describe('RegisterPage – odeslání', () => {
     expect(screen.getByRole('button', { name: 'Vytvořit účet' })).toBeEnabled()
   })
 })
+
+describe('RegisterPage – registrace přes GitHub a Google', () => {
+  it('nabídne registraci přes poskytovatele s návratem na moje projekty', async () => {
+    mockFetch({
+      ...ANONYMOUS,
+      '/api/auth/oauth/providers': { status: 200, body: [{ id: 'github', name: 'GitHub' }] },
+    })
+    await openRegister()
+
+    expect(await screen.findByRole('link', { name: 'Pokračovat přes GitHub' })).toHaveAttribute(
+      'href',
+      '/api/auth/oauth/github/start?next=%2Fprojects',
+    )
+  })
+})

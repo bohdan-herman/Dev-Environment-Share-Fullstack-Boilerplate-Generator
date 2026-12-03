@@ -149,3 +149,13 @@ test('neexistující repozitář ukáže srozumitelnou chybu', async ({ page }) 
 
   await expect(page.getByRole('alert')).toContainText('Repozitář neexistuje nebo není veřejný.')
 })
+
+test('přihlášení přes GitHub založí účet a vrátí uživatele na jeho projekty', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Pokračovat přes GitHub' }).click()
+
+  // Falešný GitHub vrátí uživatele rovnou zpět; server ho přihlásí a přesměruje.
+  await expect(page).toHaveURL('/projects')
+  await expect(header(page).getByText('github-uzivatel')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Moje projekty' })).toBeVisible()
+})

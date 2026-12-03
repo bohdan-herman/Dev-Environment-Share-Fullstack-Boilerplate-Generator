@@ -5,6 +5,8 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { OAuthButtons } from '../features/auth/OAuthButtons'
+import { oauthErrorMessage } from '../features/auth/oauthErrors'
 import { AFTER_LOGIN_PATH } from '../features/auth/redirect'
 import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
@@ -31,7 +33,10 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  // Návrat z přihlášení přes GitHub/Google s chybou (?oauth_error=…).
+  const [formError, setFormError] = useState<string | null>(() =>
+    oauthErrorMessage(new URLSearchParams(location.search).get('oauth_error')),
+  )
   const [submitting, setSubmitting] = useState(false)
 
   if (status === 'authenticated' && !submitting) {
@@ -75,6 +80,7 @@ export function LoginPage() {
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {formError && <Alert variant="error">{formError}</Alert>}
+        <OAuthButtons next={redirectTarget(location)} />
         <FormField
           label="E-mail"
           type="email"

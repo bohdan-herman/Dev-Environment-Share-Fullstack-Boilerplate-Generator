@@ -177,3 +177,56 @@ describe('LoginPage', () => {
     )
   })
 })
+
+describe('LoginPage – přihlášení přes GitHub a Google', () => {
+  const PROVIDERS = {
+    status: 200,
+    body: [
+      { id: 'github', name: 'GitHub' },
+      { id: 'google', name: 'Google' },
+    ],
+  }
+
+  it('nabídne poskytovatele, které má server nastavené', async () => {
+    mockFetch({ ...ANONYMOUS, '/api/auth/oauth/providers': PROVIDERS })
+    renderLogin()
+
+    const github = await screen.findByRole('link', { name: 'Pokračovat přes GitHub' })
+    expect(github).toHaveAttribute('href', '/api/auth/oauth/github/start?next=%2Fprojects')
+    expect(screen.getByRole('link', { name: 'Pokračovat přes Google' })).toHaveAttribute(
+      'href',
+      '/api/auth/oauth/google/start?next=%2Fprojects',
+    )
+    expect(screen.getByText('nebo e-mailem')).toBeInTheDocument()
+  })
+
+  it('po přihlášení přes poskytovatele vrátí uživatele tam, kam chtěl', async () => {
+    mockFetch({ ...ANONYMOUS, '/api/auth/oauth/providers': PROVIDERS })
+    renderLogin('/projekty')
+
+    expect(await screen.findByRole('link', { name: 'Pokračovat přes GitHub' })).toHaveAttribute(
+      'href',
+      '/api/auth/oauth/github/start?next=%2Fprojekty',
+    )
+  })
+
+  it('bez nastavených poskytovatelů tlačítka nezobrazí', async () => {
+    mockFetch({ ...ANONYMOUS, '/api/auth/oauth/providers': { status: 200, body: [] } })
+    renderLogin()
+
+    await screen.findByRole('heading', { name: 'Přihlášení' })
+    expect(screen.queryByText('nebo e-mailem')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['cancelled', 'Přihlášení bylo zrušeno.'],
+    ['invalid_state', 'Platnost přihlášení vypršela'],
+    ['email_unverified', 'nemá ověřený e-mail'],
+    ['neznamy_kod', 'Přihlášení se nepodařilo dokončit'],
+  ])('chybu z návratu (%s) ukáže srozumitelně', async (code, message) => {
+    mockFetch(ANONYMOUS)
+    renderLogin(`/login?oauth_error=${code}`)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+})

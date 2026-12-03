@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { AuthCard } from '../features/auth/AuthCard'
+import { OAuthButtons } from '../features/auth/OAuthButtons'
 import { AFTER_LOGIN_PATH } from '../features/auth/redirect'
 import { useToast } from '../features/toast/useToast'
 import { useAuth } from '../features/auth/useAuth'
@@ -98,6 +99,7 @@ export function RegisterPage() {
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {formError && <Alert variant="error">{formError}</Alert>}
+        <OAuthButtons next={AFTER_LOGIN_PATH} />
         <FormField
           label="E-mail"
           type="email"
