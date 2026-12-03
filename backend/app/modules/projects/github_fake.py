@@ -4,10 +4,17 @@ Zapíná se proměnnou GITHUB_FAKE=true (v produkci zakázáno). Místo volání
 vrací pevně daný ukázkový repozitář – testy tak nezávisí na síti ani na limitu požadavků.
 
 - repozitář, jehož název obsahuje "neexistuje", se tváří jako neexistující (404),
-- jakýkoli jiný repozitář vrátí stejný ukázkový obsah se jménem z odkazu.
+- jakýkoli jiný repozitář vrátí stejný ukázkový obsah se jménem z odkazu,
+- má větve "main" a "vyvoj"; commit každé větve má stálé SHA odvozené z názvu.
 """
 
+import hashlib
+from datetime import UTC, datetime
+
 from app.modules.projects.github_client import (
+    BranchInfo,
+    BranchNotFoundError,
+    CommitInfo,
     RepoMetadata,
     RepositoryNotFoundError,
     RepoTree,
@@ -23,8 +30,15 @@ FAKE_FILES: dict[str, bytes] = {
 }
 
 
+FAKE_BRANCHES = ("main", "vyvoj")
+
+
+def fake_commit_sha(ref: RepoRef, branch: str) -> str:
+    return hashlib.sha1(f"{ref.key}@{branch}".encode()).hexdigest()
+
+
 class FakeGitHubClient:
-    """Stejné rozhraní jako GitHubClient (get_repository, get_tree, get_blob)."""
+    """Stejné rozhraní jako GitHubClient (repozitář, větve, commit, strom, soubory)."""
 
     def get_repository(self, ref: RepoRef) -> RepoMetadata:
         if "neexistuje" in ref.name.lower():
@@ -41,7 +55,20 @@ class FakeGitHubClient:
             archived=False,
         )
 
-    def get_tree(self, ref: RepoRef, branch: str) -> RepoTree:
+    def get_branches(self, ref: RepoRef) -> list[BranchInfo]:
+        return [BranchInfo(name=name, sha=fake_commit_sha(ref, name)) for name in FAKE_BRANCHES]
+
+    def get_commit(self, ref: RepoRef, branch: str) -> CommitInfo | None:
+        if branch not in FAKE_BRANCHES:
+            raise BranchNotFoundError()
+        return CommitInfo(
+            sha=fake_commit_sha(ref, branch),
+            message=f"Ukázkový commit ve větvi {branch}",
+            author="Ukázkový autor",
+            date=datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
+        )
+
+    def get_tree(self, ref: RepoRef, commit: str) -> RepoTree:
         entries = [TreeEntry(path="app", type="tree", sha="app")]
         entries += [
             TreeEntry(path=path, type="blob", sha=path, size=len(content))

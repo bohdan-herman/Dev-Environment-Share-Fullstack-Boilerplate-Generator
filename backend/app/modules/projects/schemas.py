@@ -14,6 +14,22 @@ def _canonical_repo_url(value: str) -> str:
     return parse_repo_url(value).url
 
 
+def _branch_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ValueError("Zadejte název větve.")
+    return value
+
+
+BranchName = Annotated[
+    str | None,
+    Field(default=None, max_length=255, description="Název větve (výchozí: výchozí větev)."),
+    AfterValidator(_branch_name),
+]
+
+
 class ProjectCreate(BaseModel):
     """Přidání projektu odkazem na veřejný repozitář."""
 
@@ -22,6 +38,7 @@ class ProjectCreate(BaseModel):
         Field(max_length=500, description="Odkaz na veřejný repozitář na GitHubu."),
         AfterValidator(_canonical_repo_url),
     ]
+    branch: BranchName = None
 
     model_config = {
         "json_schema_extra": {"examples": [{"repo_url": "https://github.com/fastapi/fastapi"}]}
@@ -68,13 +85,49 @@ class TreeItem(BaseModel):
 
 
 class ProjectDetail(ProjectSummary):
-    """Detail projektu včetně struktury a seznamu klíčových souborů."""
+    """Detail projektu včetně sledované verze kódu, struktury a klíčových souborů."""
 
     default_branch: str
+    branch: str
+    commit_sha: str | None
+    commit_message: str | None
+    commit_author: str | None
+    commit_date: datetime | None
+    synced_at: datetime
     file_tree: list[TreeItem]
     key_files: list[KeyFileInfo]
     tree_truncated: bool
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def commit_url(self) -> str | None:
+        """Odkaz na commit na GitHubu."""
+        return f"{self.repo_url}/commit/{self.commit_sha}" if self.commit_sha else None
+
     @classmethod
     def from_project(cls, project: Any) -> "ProjectDetail":
         return cls.model_validate(project)
+
+
+class BranchOut(BaseModel):
+    """Větev repozitáře."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    sha: str
+    is_default: bool
+    # Tuto větev projekt právě sleduje.
+    is_current: bool
+
+
+class ProjectSync(BaseModel):
+    """Aktualizace projektu z GitHubu, případně se změnou sledované větve."""
+
+    branch: BranchName = None
+
+
+class ProjectSyncResult(BaseModel):
+    project: ProjectDetail
+    # Načetl se novější commit nebo jiná větev (jinak byl projekt aktuální).
+    changed: bool

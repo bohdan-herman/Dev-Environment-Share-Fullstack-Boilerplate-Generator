@@ -10,7 +10,14 @@ from app.core.database import get_db
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.projects import service
 from app.modules.projects.github_client import GitHubClient, get_github_client
-from app.modules.projects.schemas import ProjectCreate, ProjectDetail, ProjectSummary
+from app.modules.projects.schemas import (
+    BranchOut,
+    ProjectCreate,
+    ProjectDetail,
+    ProjectSummary,
+    ProjectSync,
+    ProjectSyncResult,
+)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -25,7 +32,7 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
     status_code=status.HTTP_201_CREATED,
     responses={
         **AUTH_RESPONSES,
-        404: {"description": "Repozitář neexistuje nebo není veřejný."},
+        404: {"description": "Repozitář nebo větev neexistuje (nebo není veřejný)."},
         409: {"description": "Repozitář už uživatel přidal."},
         422: {"description": "Neplatný odkaz na repozitář."},
         502: {"description": "GitHub je nedostupný."},
@@ -35,10 +42,11 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
 def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHub) -> ProjectDetail:
     """Přidá projekt odkazem na veřejný repozitář na GitHubu.
 
-    Server načte metadata repozitáře, jeho strukturu a klíčové soubory. Projekt se uloží
-    jako rozpracovaný (draft).
+    Server načte metadata repozitáře, poslední commit sledované větve (výchozí, pokud není
+    zadaná), strukturu a klíčové soubory v tomto commitu. Projekt se uloží jako
+    rozpracovaný (draft).
     """
-    project = service.create_project(db, github, user, data.repo_url)
+    project = service.create_project(db, github, user, data.repo_url, data.branch)
     return ProjectDetail.from_project(project)
 
 
@@ -55,6 +63,54 @@ def list_my_projects(user: CurrentUser, db: Db) -> list[ProjectSummary]:
 def get_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectDetail:
     """Detail projektu – vlastního, nebo zveřejněného."""
     return ProjectDetail.from_project(service.get_visible_project(db, project_id, user))
+
+
+GITHUB_RESPONSES: dict[int | str, dict] = {
+    502: {"description": "GitHub je nedostupný."},
+    503: {"description": "GitHub omezil počet požadavků."},
+}
+
+
+@router.get(
+    "/{project_id}/branches",
+    responses={
+        **AUTH_RESPONSES,
+        404: {"description": "Projekt neexistuje nebo není dostupný."},
+        **GITHUB_RESPONSES,
+    },
+)
+def list_branches(
+    project_id: uuid.UUID, user: CurrentUser, db: Db, github: GitHub
+) -> list[BranchOut]:
+    """Větve repozitáře projektu (výchozí první). Čte se přímo z GitHubu."""
+    branches = service.list_branches(db, github, project_id, user)
+    return [BranchOut.model_validate(branch) for branch in branches]
+
+
+@router.post(
+    "/{project_id}/sync",
+    responses={
+        **AUTH_RESPONSES,
+        403: {"description": "Projekt patří jinému uživateli."},
+        404: {"description": "Projekt, repozitář nebo větev neexistuje."},
+        **GITHUB_RESPONSES,
+    },
+)
+def sync_project(
+    project_id: uuid.UUID,
+    user: CurrentUser,
+    db: Db,
+    github: GitHub,
+    data: ProjectSync | None = None,
+) -> ProjectSyncResult:
+    """Aktualizuje projekt z GitHubu na poslední commit sledované větve.
+
+    S `branch` přepne sledovanou větev. Strukturu a klíčové soubory načte znovu, jen když
+    se commit změnil. Smí jen autor projektu.
+    """
+    branch = data.branch if data else None
+    project, changed = service.sync_project(db, github, project_id, user, branch)
+    return ProjectSyncResult(project=ProjectDetail.from_project(project), changed=changed)
 
 
 @router.delete(

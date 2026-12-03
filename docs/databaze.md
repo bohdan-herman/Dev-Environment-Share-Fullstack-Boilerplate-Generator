@@ -46,6 +46,12 @@ erDiagram
         varchar repo_owner
         varchar repo_name
         varchar default_branch
+        varchar branch "sledovaná větev"
+        varchar commit_sha "commit načtené struktury"
+        varchar commit_message
+        varchar commit_author
+        timestamptz commit_date
+        timestamptz synced_at "poslední načtení z GitHubu"
         text description
         varchar primary_language
         varchar license_spdx "např. MIT, null = neuvedena"
@@ -135,7 +141,13 @@ erDiagram
 | `repo_url` | `varchar(500)` | NOT NULL | kanonický odkaz `https://github.com/vlastnik/repozitar` |
 | `repo_owner` | `varchar(100)` | NOT NULL | vlastník repozitáře na GitHubu |
 | `repo_name` | `varchar(100)` | NOT NULL | název repozitáře |
-| `default_branch` | `varchar(255)` | NOT NULL | výchozí větev, ze které se načetla struktura |
+| `default_branch` | `varchar(255)` | NOT NULL | výchozí větev repozitáře na GitHubu |
+| `branch` | `varchar(255)` | NOT NULL, výchozí = `default_branch` | větev, kterou projekt sleduje |
+| `commit_sha` | `varchar(40)` | | commit, ze kterého je načtená struktura; `NULL` = prázdný repozitář nebo zatím neznámý |
+| `commit_message` | `varchar(500)` | | první řádek zprávy commitu |
+| `commit_author` | `varchar(255)` | | autor commitu |
+| `commit_date` | `timestamptz` | | datum commitu |
+| `synced_at` | `timestamptz` | NOT NULL, výchozí `now()` | kdy se projekt naposledy načetl z GitHubu |
 | `description` | `text` | | popis z GitHubu |
 | `primary_language` | `varchar(100)` | | hlavní jazyk podle GitHubu |
 | `license_spdx` | `varchar(100)` | | licence (např. `MIT`), `NULL` = neuvedena |
@@ -186,6 +198,13 @@ Tvar položek v `file_tree` a `key_files`:
   se porovná s limitem podle předplatného (5 zdarma, 25 s předplatným).
 
 ## 5. Migrace
+
+| Migrace | Obsah |
+|---|---|
+| `0001` | uživatelé a projekty (základ) |
+| `0002` | refresh tokeny |
+| `0003` | metadata projektu, struktura a klíčové soubory, stav |
+| `0004` | sledovaná větev a commit projektu, čas poslední aktualizace |
 
 ```bash
 cd backend

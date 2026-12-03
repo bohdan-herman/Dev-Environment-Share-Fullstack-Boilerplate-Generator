@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
 from app.modules.projects.github_client import (
+    BranchNotFoundError,
     GitHubClient,
     RepositoryNotFoundError,
     get_github_client,
@@ -68,3 +69,23 @@ def test_fake_github_is_forbidden_in_production() -> None:
             refresh_cookie_secure=True,
             github_fake=True,
         )
+
+
+def test_fake_branches_have_stable_commits() -> None:
+    client = FakeGitHubClient()
+
+    branches = client.get_branches(REF)
+    commit = client.get_commit(REF, "main")
+
+    assert [branch.name for branch in branches] == ["main", "vyvoj"]
+    assert commit is not None
+    assert commit.sha == branches[0].sha
+    assert len(commit.sha) == 40
+    # Stejný repozitář a větev → vždy stejné SHA (aktualizace nic nezmění).
+    assert client.get_commit(REF, "main") == commit
+    assert client.get_commit(REF, "vyvoj").sha != commit.sha
+
+
+def test_fake_unknown_branch() -> None:
+    with pytest.raises(BranchNotFoundError):
+        FakeGitHubClient().get_commit(REF, "neexistuje")

@@ -164,9 +164,15 @@ def read_key_file(client: GitHubClient, metadata: RepoMetadata, entry: TreeEntry
     )
 
 
-def read_repository(client: GitHubClient, metadata: RepoMetadata) -> RepoSnapshot:
-    """Načte strom výchozí větve a obsah klíčových souborů."""
-    tree = client.get_tree(metadata.ref, metadata.default_branch)
+def read_repository(
+    client: GitHubClient, metadata: RepoMetadata, revision: str | None = None
+) -> RepoSnapshot:
+    """Načte strom a obsah klíčových souborů.
+
+    revision je SHA commitu nebo název větve (výchozí: výchozí větev repozitáře).
+    Projekt se načítá podle SHA commitu, aby struktura přesně odpovídala uloženému commitu.
+    """
+    tree = client.get_tree(metadata.ref, revision or metadata.default_branch)
     file_tree, cut_by_limit = build_file_tree(tree.entries)
     key_files = [
         asdict(read_key_file(client, metadata, entry)) for entry in select_key_files(tree.entries)

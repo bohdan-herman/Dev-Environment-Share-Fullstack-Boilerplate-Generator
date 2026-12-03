@@ -3,6 +3,7 @@
 Chyby GitHubu se převádějí na chyby aplikace s jednotným formátem:
 
 - repozitář neexistuje nebo je soukromý  → 404 repository_not_found
+- větev v repozitáři neexistuje           → 404 branch_not_found
 - vyčerpaný limit požadavků na GitHub    → 503 github_rate_limited
 - GitHub neodpovídá / vrátí chybu 5xx    → 502 github_unavailable
 """
@@ -12,6 +13,7 @@ import binascii
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -27,6 +29,11 @@ API_VERSION = "2022-11-28"
 class RepositoryNotFoundError(NotFoundError):
     code = "repository_not_found"
     message = "Repozitář neexistuje nebo není veřejný."
+
+
+class BranchNotFoundError(NotFoundError):
+    code = "branch_not_found"
+    message = "Tato větev v repozitáři neexistuje."
 
 
 class GitHubRateLimitError(AppError):
@@ -56,6 +63,33 @@ class RepoTree:
     entries: list[TreeEntry] = field(default_factory=list)
     # GitHub vrací nejvýše ~100 000 položek; u větších repozitářů je strom neúplný.
     truncated: bool = False
+
+
+@dataclass(frozen=True)
+class CommitInfo:
+    """Poslední commit větve – podle něj se pozná, ze které verze kódu je projekt načtený."""
+
+    sha: str
+    # První řádek zprávy commitu (nadpis).
+    message: str
+    author: str | None
+    date: datetime | None
+
+
+@dataclass(frozen=True)
+class BranchInfo:
+    name: str
+    # SHA posledního commitu větve.
+    sha: str
+
+
+# Značky pro odpovědi GitHubu, které nejsou chybou (viz get_commit).
+_EMPTY_REPOSITORY = object()
+_MISSING_BRANCH = object()
+
+# Nejvýše tolik větví se načte (jedna stránka odpovědi GitHubu).
+MAX_BRANCHES = 100
+MAX_COMMIT_MESSAGE = 500
 
 
 @dataclass(frozen=True)
@@ -103,10 +137,18 @@ class GitHubClient:
     def __init__(self, http: httpx.Client) -> None:
         self._http = http
 
-    def _get(
-        self, path: str, params: dict | None = None, empty_statuses: frozenset[int] = frozenset()
-    ) -> dict | None:
-        """GET na GitHub API. Pro stavové kódy v empty_statuses vrátí None místo chyby."""
+    def _request(
+        self,
+        path: str,
+        params: dict | None = None,
+        empty_statuses: frozenset[int] = frozenset(),
+        status_results: dict[int, Any] | None = None,
+    ) -> Any:
+        """GET na GitHub API.
+
+        Pro stavové kódy v empty_statuses vrátí None, v status_results zadanou hodnotu
+        (místo chyby).
+        """
         try:
             response = self._http.get(path, params=params)
         except httpx.TimeoutException as exc:
@@ -118,6 +160,8 @@ class GitHubClient:
 
         if response.status_code in empty_statuses:
             return None
+        if status_results and response.status_code in status_results:
+            return status_results[response.status_code]
         if _is_rate_limited(response):
             raise GitHubRateLimitError(details=_rate_limit_details(response))
         # 403 bez vyčerpaného limitu a 451 = repozitář je zablokovaný (např. DMCA).
@@ -127,10 +171,16 @@ class GitHubClient:
             raise GitHubUnavailableError()
 
         try:
-            data = response.json()
+            return response.json()
         except ValueError as exc:
             raise GitHubUnavailableError() from exc
-        if not isinstance(data, dict):
+
+    def _get(
+        self, path: str, params: dict | None = None, empty_statuses: frozenset[int] = frozenset()
+    ) -> dict | None:
+        """GET, který má vrátit objekt (JSON slovník)."""
+        data = self._request(path, params, empty_statuses)
+        if data is not None and not isinstance(data, dict):
             raise GitHubUnavailableError()
         return data
 
@@ -156,11 +206,51 @@ class GitHubClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise GitHubUnavailableError() from exc
 
-    def get_tree(self, ref: RepoRef, branch: str) -> RepoTree:
-        """Celý strom souborů větve (rekurzivně). Prázdný repozitář vrátí prázdný strom."""
+    def get_commit(self, ref: RepoRef, branch: str) -> CommitInfo | None:
+        """Poslední commit větve. Prázdný repozitář (bez commitů) vrátí None."""
+        # 409 = prázdný repozitář, 422 = taková větev (ani commit) neexistuje.
+        data = self._request(
+            f"/repos/{ref.owner}/{ref.name}/commits/{quote(branch, safe='')}",
+            status_results={409: _EMPTY_REPOSITORY, 422: _MISSING_BRANCH},
+        )
+        if data is _EMPTY_REPOSITORY:
+            return None
+        if data is _MISSING_BRANCH:
+            raise BranchNotFoundError()
+        try:
+            commit = data["commit"]
+            author = commit.get("author") or {}
+            date = author.get("date")
+            return CommitInfo(
+                sha=data["sha"],
+                message=(commit.get("message") or "").split("\n", 1)[0][:MAX_COMMIT_MESSAGE],
+                author=author.get("name") or None,
+                date=datetime.fromisoformat(date) if date else None,
+            )
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise GitHubUnavailableError() from exc
+
+    def get_branches(self, ref: RepoRef) -> list[BranchInfo]:
+        """Větve repozitáře (nejvýše MAX_BRANCHES) seřazené podle názvu."""
+        data = self._request(
+            f"/repos/{ref.owner}/{ref.name}/branches", params={"per_page": MAX_BRANCHES}
+        )
+        if not isinstance(data, list):
+            raise GitHubUnavailableError()
+        try:
+            branches = [BranchInfo(name=item["name"], sha=item["commit"]["sha"]) for item in data]
+        except (KeyError, TypeError) as exc:
+            raise GitHubUnavailableError() from exc
+        return sorted(branches, key=lambda branch: branch.name.lower())
+
+    def get_tree(self, ref: RepoRef, commit: str) -> RepoTree:
+        """Celý strom souborů commitu nebo větve (rekurzivně).
+
+        Prázdný repozitář nebo neexistující větev vrátí prázdný strom.
+        """
         # 409 = prázdný repozitář bez commitů, 404 = větev neexistuje.
         data = self._get(
-            f"/repos/{ref.owner}/{ref.name}/git/trees/{quote(branch, safe='')}",
+            f"/repos/{ref.owner}/{ref.name}/git/trees/{quote(commit, safe='')}",
             params={"recursive": "1"},
             empty_statuses=frozenset({404, 409}),
         )

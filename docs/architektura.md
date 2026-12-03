@@ -124,8 +124,10 @@ sequenceDiagram
     FE->>BE: POST /api/projects {repo_url}
     BE->>BE: ověření přihlášení a normalizace odkazu
     BE->>GH: metadata repozitáře
-    GH-->>BE: název, popis, jazyk, licence
-    BE->>GH: strom souborů a klíčové soubory
+    GH-->>BE: název, popis, jazyk, licence, výchozí větev
+    BE->>GH: poslední commit sledované větve
+    GH-->>BE: SHA, zpráva, autor, datum
+    BE->>GH: strom souborů v tomto commitu a klíčové soubory
     GH-->>BE: README, package.json, requirements.txt…
     BE->>DB: uložení projektu (stav draft)
     BE-->>FE: 201 Created + detail projektu
@@ -134,6 +136,20 @@ sequenceDiagram
 
 Uložená struktura a klíčové soubory slouží ve výstupu 2 jako vstup pro umělou inteligenci, takže
 se repozitář nemusí stahovat znovu.
+
+### 3.3 Sledování commitů a větví
+
+Projekt si pamatuje sledovanou větev a commit (SHA), ze kterého je načtená jeho struktura –
+strom se čte přímo podle SHA, takže struktura přesně odpovídá uloženému commitu.
+
+| Endpoint | Co dělá |
+|---|---|
+| `GET /api/projects/{id}/branches` | větve repozitáře (výchozí první), čte se přímo z GitHubu |
+| `POST /api/projects/{id}/sync` | načte poslední commit sledované větve; s `{"branch": "…"}` větev přepne (jen autor) |
+
+Strukturu a klíčové soubory načte aktualizace znovu jen tehdy, když se commit změnil – jinak
+obnoví jen metadata (popis, hvězdy…) a ušetří limit požadavků na GitHub. Cizí veřejné repozitáře
+nelze sledovat přes webhooky (vyžadují práva správce repozitáře), proto se aktualizuje na vyžádání.
 
 ## 4. Struktura repozitáře
 

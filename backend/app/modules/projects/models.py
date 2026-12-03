@@ -1,11 +1,13 @@
 """Databázový model projektu."""
 
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -17,6 +19,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -24,6 +27,12 @@ from app.core.models import TimestampMixin, UuidPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.modules.users.models import User
+
+
+def _default_branch(context: DefaultExecutionContext) -> str:
+    """Sledovaná větev, pokud není zadaná: výchozí větev repozitáře."""
+    return context.get_current_parameters()["default_branch"]
+
 
 # draft = rozpracovaný (vidí ho jen autor), published = zveřejněný ve feedu (výstup 3).
 PROJECT_STATUSES = ("draft", "published")
@@ -43,6 +52,17 @@ class Project(UuidPrimaryKeyMixin, TimestampMixin, Base):
     repo_owner: Mapped[str] = mapped_column(String(100), nullable=False)
     repo_name: Mapped[str] = mapped_column(String(100), nullable=False)
     default_branch: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # --- Sledovaná verze kódu: větev a její commit, ze kterého je načtená struktura ---
+    branch: Mapped[str] = mapped_column(String(255), nullable=False, default=_default_branch)
+    commit_sha: Mapped[str | None] = mapped_column(String(40))
+    commit_message: Mapped[str | None] = mapped_column(String(500))
+    commit_author: Mapped[str | None] = mapped_column(String(255))
+    commit_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Kdy se data naposledy načetla z GitHubu.
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
     # --- Metadata z GitHubu ---
     description: Mapped[str | None] = mapped_column(Text)
