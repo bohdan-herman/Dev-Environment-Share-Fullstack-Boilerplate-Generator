@@ -14,6 +14,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useAuth } from '../features/auth/useAuth'
 import { formErrorMessage } from '../features/auth/validation'
+import { CodeVersion } from '../features/projects/CodeVersion'
 import { FileTree } from '../features/projects/FileTree'
 import { formatDate, formatNumber, formatSize, licenseLabel } from '../features/projects/format'
 import { StatusBadge } from '../features/projects/ProjectCard'
@@ -56,8 +57,10 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
-function ProjectView({ project }: { project: ProjectDetail }) {
+function ProjectView({ project: loaded }: { project: ProjectDetail }) {
   const { user } = useAuth()
+  // Po aktualizaci z GitHubu se zobrazí nová data bez dalšího načítání stránky.
+  const [project, setProject] = useState(loaded)
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -108,9 +111,13 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             <Fact label="Jazyk" value={project.primary_language ?? 'neuveden'} />
             <Fact label="Licence" value={licenseLabel(project.license_spdx)} />
             <Fact label="Hvězdy" value={formatNumber(project.stars)} />
-            <Fact label="Větev" value={project.default_branch} />
+            <Fact label="Výchozí větev" value={project.default_branch} />
           </dl>
         </Card>
+      </Reveal>
+
+      <Reveal delay={0.11}>
+        <CodeVersion project={project} canEdit={isOwner} onUpdated={setProject} />
       </Reveal>
 
       <Reveal as="section" delay={0.14} className="flex flex-col gap-3">

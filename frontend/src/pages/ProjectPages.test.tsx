@@ -362,3 +362,120 @@ describe('ProjectDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'fastapi/typer' })).toBeInTheDocument()
   })
 })
+
+// --- Verze kódu: větev, commit a aktualizace ------------------------------------------
+
+describe('ProjectDetailPage – verze kódu', () => {
+  const DETAIL = `/api/projects/${PROJECT.id}`
+  const SYNC = `POST /api/projects/${PROJECT.id}/sync`
+  const NEW_SHA = '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b'
+
+  async function openVersion() {
+    renderRoute(`/projects/${PROJECT.id}`)
+    return screen.findByRole('region', { name: 'Verze kódu' })
+  }
+
+  it('ukáže sledovanou větev a poslední commit s odkazem na GitHub', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: PROJECT } })
+
+    const version = await openVersion()
+
+    expect(version).toHaveTextContent('master')
+    expect(version).toHaveTextContent('výchozí')
+    expect(
+      within(version).getByRole('link', { name: 'Commit 3f2a9c1 na GitHubu' }),
+    ).toHaveAttribute('href', PROJECT.commit_url)
+    expect(version).toHaveTextContent('Oprava nápovědy příkazů')
+    expect(version).toHaveTextContent('Sebastián Ramírez')
+    expect(version).toHaveTextContent(/Načteno z GitHubu/)
+  })
+
+  it('projekt bez známého commitu vyzve k aktualizaci', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, commit_sha: null, commit_url: null } } })
+
+    const version = await openVersion()
+
+    expect(version).toHaveTextContent('Commit zatím není známý')
+  })
+
+  it('aktualizace bez nového commitu oznámí, že je projekt aktuální', async () => {
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: { status: 200, body: { project: PROJECT, changed: false } },
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await screen.findByText('Projekt je aktuální.')).toBeInTheDocument()
+    const index = fetchMock.mock.calls.findIndex(([url]) => url === `${DETAIL}/sync`)
+    expect(fetchCall(fetchMock, index).body).toEqual({})
+  })
+
+  it('aktualizace s novým commitem ukáže novou verzi', async () => {
+    const updated = { ...PROJECT, commit_sha: NEW_SHA, commit_message: 'Nová funkce' }
+    mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: { status: 200, body: { project: updated, changed: true } },
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await screen.findByText('Načtena nová verze – commit 9b8a7c6.')).toBeInTheDocument()
+    expect(version).toHaveTextContent('Nová funkce')
+  })
+
+  it('přepne sledovanou větev', async () => {
+    const switched = { ...PROJECT, branch: 'dev', commit_sha: NEW_SHA }
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [`${DETAIL}/branches`]: {
+        status: 200,
+        body: [
+          { name: 'master', sha: PROJECT.commit_sha, is_default: true, is_current: true },
+          { name: 'dev', sha: NEW_SHA, is_default: false, is_current: false },
+        ],
+      },
+      [SYNC]: { status: 200, body: { project: switched, changed: true } },
+    })
+    const user = userEvent.setup()
+    const version = await openVersion()
+
+    await user.click(within(version).getByRole('button', { name: 'Změnit větev' }))
+    await user.selectOptions(await within(version).findByLabelText('Větev'), 'dev')
+    await user.click(within(version).getByRole('button', { name: 'Přepnout' }))
+
+    expect(await screen.findByText('Projekt teď sleduje větev dev.')).toBeInTheDocument()
+    const index = fetchMock.mock.calls.findIndex(([url]) => url === `${DETAIL}/sync`)
+    expect(fetchCall(fetchMock, index).body).toEqual({ branch: 'dev' })
+    expect(within(version).queryByRole('button', { name: 'Přepnout' })).not.toBeInTheDocument()
+    expect(version).not.toHaveTextContent('výchozí')
+  })
+
+  it('chybu GitHubu při aktualizaci ukáže v kartě', async () => {
+    mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: apiError(503, 'github_rate_limited', 'GitHub dočasně omezil počet požadavků.'),
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await within(version).findByRole('alert')).toHaveTextContent('GitHub dočasně omezil')
+  })
+
+  it('cizí zveřejněný projekt nejde aktualizovat ani přepnout', async () => {
+    const other = {
+      ...PROJECT,
+      owner_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      status: 'published',
+    }
+    mockApi({ [DETAIL]: { status: 200, body: other } })
+
+    const version = await openVersion()
+
+    expect(within(version).queryByRole('button', { name: 'Aktualizovat' })).not.toBeInTheDocument()
+    expect(within(version).queryByRole('button', { name: 'Změnit větev' })).not.toBeInTheDocument()
+  })
+})

@@ -84,6 +84,19 @@ test('hlavní cesta: registrace, přihlášení, přidání, detail a smazání 
   await expect(facts).toContainText('MIT')
   await expect(page.getByText('requirements.txt').first()).toBeVisible()
 
+  // --- Verze kódu: commit, aktualizace a přepnutí větve ---
+  const version = page.getByRole('region', { name: 'Verze kódu' })
+  await expect(version).toContainText('main')
+  await expect(version).toContainText('Ukázkový commit ve větvi main')
+  await version.getByRole('button', { name: 'Aktualizovat' }).click()
+  await expect(page.getByText('Projekt je aktuální.')).toBeVisible()
+
+  await version.getByRole('button', { name: 'Změnit větev' }).click()
+  await version.getByLabel('Větev').selectOption('vyvoj')
+  await version.getByRole('button', { name: 'Přepnout' }).click()
+  await expect(page.getByText('Projekt teď sleduje větev vyvoj.')).toBeVisible()
+  await expect(version).toContainText('Ukázkový commit ve větvi vyvoj')
+
   // --- Duplicita ---
   await header(page).getByRole('link', { name: 'Přidat projekt' }).click()
   await page.getByLabel('Odkaz na repozitář').fill(`${REPO_URL}.git`)

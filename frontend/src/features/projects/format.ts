@@ -21,6 +21,21 @@ export function formatDate(iso: string): string {
   })
 }
 
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('cs-CZ', {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Zkrácené SHA commitu, jak ho ukazuje GitHub (7 znaků). */
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7)
+}
+
 export function licenseLabel(spdx: string | null): string {
   return spdx ?? 'licence neuvedena'
 }
