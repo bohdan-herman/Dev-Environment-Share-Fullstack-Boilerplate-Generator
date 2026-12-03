@@ -191,6 +191,9 @@ Mobil: vše pod sebou, ukázka každého kroku je přímo pod jeho textem.
             │ ┌──────────────────────────┐ │
             │ │ ! Nesprávný e-mail…      │ │  chybová hláška (jen při chybě)
             │ └──────────────────────────┘ │
+            │ [ Pokračovat přes GitHub ]   │  jen poskytovatelé s nastavenými klíči
+            │ [ Pokračovat přes Google ]   │
+            │ ──────── nebo e-mailem ───── │
             │ E-mail                       │
             │ [__________________________] │
             │ Heslo                        │
@@ -199,6 +202,7 @@ Mobil: vše pod sebou, ukázka každého kroku je přímo pod jeho textem.
             │ Nemáte účet? Zaregistrujte se│
             └──────────────────────────────┘
 Registrace navíc: Uživatelské jméno, Heslo znovu, nápovědy pod poli.
+Na širokých obrazovkách vpravo 3D scéna. Po přihlášení i registraci → Moje projekty.
 ```
 
 ### 7.4 Přidání projektu
@@ -211,12 +215,20 @@ Odkaz na repozitář
 [ https://github.com/vlastnik/repozitar                     ]
 Stačí odkaz z adresního řádku nebo z tlačítka Code.
 [            Přidat projekt            ]   → při odesílání: ◌ Načítám repozitář z GitHubu…
+
+┌ Vaše repozitáře  @octocat ─────────────────────────┐   jen s připojeným GitHubem
+│ [ Hledat podle názvu nebo popisu…               ]  │   (bez něj odkaz „Připojte GitHub“)
+│ octocat/todo-api   Python ☆ 12  REST API…  [Přidat]│
+│ octocat/portfolio  TypeScript ☆ 4          Přidáno │
+└────────────────────────────────────────────────────┘
+Plný limit (20 projektů): hláška a formulář nejde odeslat.
 ```
 
 ### 7.5 Moje projekty
 
 ```
 Moje projekty                                   [ + Přidat projekt ]
+Projekty: 4 z 20  ▰▰▱▱▱▱
 ┌─────────────────────────────┐ ┌─────────────────────────────┐
 │ fastapi/typer               │ │ octocat/Hello-World         │
 │ Typer, build great CLIs…    │ │ My first repository…        │
@@ -226,23 +238,41 @@ Prázdný stav: ilustrace + „Zatím nemáte žádný projekt“ + [ Přidat pr
 Načítání: tři šedé zástupné karty (skeleton).
 ```
 
-### 7.6 Detail projektu
+### 7.6 Detail projektu (dashboard na jednu obrazovku)
 
 ```
 ← Moje projekty
-fastapi/typer                                          [Rozpracovaný]
-Typer, build great CLIs. Easy to code.                Otevřít na GitHubu ↗
-┌───────────┬───────────┬───────────┬───────────┐
-│ Jazyk     │ Licence   │ Hvězdy    │ Větev     │
-│ Python    │ MIT       │ 20 511    │ master    │
-└───────────┴───────────┴───────────┴───────────┘
-Klíčové soubory
-│ README.md                              14,5 kB │
-│ pyproject.toml                    6,1 kB · oříznuto │
-Struktura
-│ ▸ docs/  ▸ typer/  README.md  pyproject.toml … (784 souborů, 144 složek)
-──────────────────────────────────────────────────
-[ Smazat projekt ]  → potvrzovací dialog
+[TY] fastapi/typer [Rozpracovaný]                  [Otevřít na GitHubu ↗] [Smazat projekt]
+     Typer, build great CLIs. · Přidáno 3. 12. 2026
+┌ Jazyk ──────┐┌ Licence ────┐┌ Hvězdy ─────┐┌ Výchozí větev ┐
+│ </> Python  ││ ⚖ MIT       ││ ☆ 20 520    ││ ⑂ master      │
+└─────────────┘└─────────────┘└─────────────┘└───────────────┘
+┌ Verze kódu   [⑂ master výchozí ▾] [⟳] ┐┌ Struktura      739 souborů, 138 složek ┐
+│ (SR) docs: release notes…             ││ ▸ .github/                             │
+│      Sebastián · před 2 dny  ee53314↗ ││ ▸ docs/                                │
+│ ● Zkontrolováno před 1 min ·          ││   README.md                    14,0 kB │
+│   další kontrola za 2 minuty          ││   pyproject.toml                6,8 kB │
+└───────────────────────────────────────┘│   …  (posouvá se uvnitř panelu)        │
+┌ Klíčové soubory                     5 ┐│                                        │
+│ README.md                     14,0 kB ││                                        │
+│ pyproject.toml                 6,8 kB ││                                        │
+└───────────────────────────────────────┘└────────────────────────────────────────┘
+Na mobilu vše pod sebou. Výběr větve otevře seznam větví z GitHubu (výběrem se rovnou přepne).
+```
+
+### 7.7 Můj účet
+
+```
+Můj účet
+┌ Uživatelské jméno ┬ E-mail ─────────────┬ Členem od ┐
+│ octocat           │ octo@example.cz     │ 3. 12. 2026│
+└───────────────────┴─────────────────────┴────────────┘
+┌ [GitHub] GitHub · Připojeno ─────────────────────────────┐
+│ Připojeno jako @octocat od 3. 12. 2026.                  │
+│ Váš limit požadavků na GitHub        zbývá 4 990 z 5 000 │
+│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱                                     │
+│ [ Odpojit GitHub ]                (nepřipojeno: [Připojit GitHub]) │
+└──────────────────────────────────────────────────────────┘
 ```
 
 ## 8. Uživatelská cesta

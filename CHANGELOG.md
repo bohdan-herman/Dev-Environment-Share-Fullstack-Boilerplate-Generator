@@ -49,9 +49,13 @@ Přehled změn podle výstupů projektu. Formát vychází z [Keep a Changelog](
 - Připojení GitHubu na stránce Můj účet: vlastní limit 5000 požadavků za hodinu (token
   uložený zašifrovaný) a výběr z vlastních repozitářů při přidání projektu.
 - 3D scéna se bez grafické karty nahradí statickou náhradou (rychlé CI i slabší počítače).
+- S připojeným GitHubem automatická kontrola projektů každé 2 minuty; detail projektu si nová
+  data načítá sám.
+- Přehlednější karta Verze kódu: přepínač větví s rozbalovacím seznamem, commit s relativním
+  časem a stav poslední a příští kontroly.
 
 ### Kvalita
 
-- 497 testů backendu (pytest), 301 testů frontendu (Vitest), 4 end-to-end scénáře (Playwright).
+- 504 testů backendu (pytest), 318 testů frontendu (Vitest), 4 end-to-end scénáře (Playwright).
 - GitHub Actions: lint, typy, testy, migrace a end-to-end testy při každém pushi.
 - Skript s ukázkovými daty (`backend/scripts/seed.py`).
