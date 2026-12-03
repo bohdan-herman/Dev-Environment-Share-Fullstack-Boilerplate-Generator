@@ -596,3 +596,83 @@ def test_sync_passes_on_github_errors(api: TestClient, jan: User, github: FakeGi
     github.error = GitHubRateLimitError()
 
     assert sync(api, jan, project_id).status_code == 503
+
+
+def test_manual_sync_clears_automatic_update_error(
+    api: TestClient, jan: User, db_session: Session
+) -> None:
+    project_id = add_project(api, jan).json()["id"]
+    project = db_session.get(Project, uuid.UUID(project_id))
+    assert project is not None
+    project.sync_error = "Repozitář neexistuje nebo není veřejný."
+    db_session.flush()
+    assert api.get(f"{URL}/{project_id}", headers=auth(jan)).json()["sync_error"]
+
+    body = sync(api, jan, project_id).json()
+
+    assert body["project"]["sync_error"] is None
+
+
+# --- Limit projektů na uživatele ----------------------------------------------------
+
+
+@pytest.fixture
+def limit_three(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "max_projects_per_user", 3)
+
+
+def add_repos(api: TestClient, github: FakeGitHub, user: User, count: int) -> None:
+    for index in range(count):
+        github.add("jan", f"repo{index}")
+        assert add_project(api, user, f"https://github.com/jan/repo{index}").status_code == 201
+
+
+def test_quota_counts_my_projects(api: TestClient, jan: User, github: FakeGitHub) -> None:
+    add_repos(api, github, jan, 2)
+
+    response = api.get(f"{URL}/quota", headers=auth(jan))
+
+    assert response.status_code == 200
+    assert response.json() == {"used": 2, "limit": 20, "remaining": 18}
+
+
+def test_quota_requires_login(api: TestClient) -> None:
+    assert api.get(f"{URL}/quota").status_code == 401
+
+
+@pytest.mark.usefixtures("limit_three")
+def test_project_over_limit_is_rejected_without_calling_github(
+    api: TestClient, jan: User, github: FakeGitHub, db_session: Session
+) -> None:
+    add_repos(api, github, jan, 3)
+    github.calls.clear()
+
+    response = add_project(api, jan)
+
+    assert response.status_code == 403
+    error = response.json()["error"]
+    assert error["code"] == "project_limit_reached"
+    assert error["details"] == {"limit": 3}
+    assert "nejvýše 3 projektů" in error["message"]
+    assert github.calls == []
+    assert len(db_session.scalars(select(Project)).all()) == 3
+
+
+@pytest.mark.usefixtures("limit_three")
+def test_limit_is_per_user(api: TestClient, jan: User, eva: User, github: FakeGitHub) -> None:
+    add_repos(api, github, jan, 3)
+
+    assert add_project(api, eva).status_code == 201
+    assert api.get(f"{URL}/quota", headers=auth(jan)).json()["remaining"] == 0
+
+
+@pytest.mark.usefixtures("limit_three")
+def test_deleting_project_frees_a_slot(api: TestClient, jan: User, github: FakeGitHub) -> None:
+    add_repos(api, github, jan, 3)
+    first = api.get(f"{URL}/mine", headers=auth(jan)).json()[0]["id"]
+
+    api.delete(f"{URL}/{first}", headers=auth(jan))
+
+    assert add_project(api, jan).status_code == 201

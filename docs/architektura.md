@@ -149,7 +149,28 @@ strom se čte přímo podle SHA, takže struktura přesně odpovídá uloženém
 
 Strukturu a klíčové soubory načte aktualizace znovu jen tehdy, když se commit změnil – jinak
 obnoví jen metadata (popis, hvězdy…) a ušetří limit požadavků na GitHub. Cizí veřejné repozitáře
-nelze sledovat přes webhooky (vyžadují práva správce repozitáře), proto se aktualizuje na vyžádání.
+nelze sledovat přes webhooky (vyžadují práva správce repozitáře), proto se aktualizuje na vyžádání
+a podle plánu.
+
+### 3.4 Automatická aktualizace (plánovač)
+
+Při startu backendu se spustí úloha ([`auto_sync.py`](../backend/app/modules/projects/auto_sync.py)),
+která se každých nejvýše 10 minut probudí a znovu načte projekty, které se neaktualizovaly déle
+než `AUTO_SYNC_INTERVAL_MINUTES` (výchozí 6 hodin) – nejstarší první, nejvýše
+`AUTO_SYNC_BATCH_SIZE` najednou. Zátěž se tak rozloží v čase.
+
+- Běží-li víc procesů backendu, kolo provede jen jeden (zámek `pg_try_advisory_lock`).
+- Omezí-li GitHub požadavky nebo je nedostupný, kolo skončí a zbytek počká na další.
+- Zmizí-li repozitář nebo větev, uloží se chyba do `sync_error` (zobrazí se na detailu projektu)
+  a projekt se zkusí znovu až po dalším intervalu. Úspěšná aktualizace chybu smaže.
+- Limit GitHub API se počítá na token: bez tokenu 60 požadavků/h na IP serveru, se serverovým
+  `GITHUB_TOKEN` 5000/h pro celý server. Kontrola projektu bez nového commitu stojí 2 požadavky.
+
+### 3.5 Limit projektů
+
+Uživatel může mít nejvýše `MAX_PROJECTS_PER_USER` projektů (výchozí 20). Limit se kontroluje
+před voláním GitHubu (`403 project_limit_reached`); řádek uživatele se při tom zamkne, takže ani
+souběžná přidání limit nepřekročí. Aktuální stav vrací `GET /api/projects/quota`.
 
 ## 4. Struktura repozitáře
 

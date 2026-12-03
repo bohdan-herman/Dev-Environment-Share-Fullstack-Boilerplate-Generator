@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.modules.projects.github_client import BranchInfo, CommitInfo, GitHubClient, RepoMetadata
 from app.modules.projects.models import Project
@@ -26,6 +27,48 @@ def project_exists(project_id: uuid.UUID) -> ConflictError:
 
 def project_not_found() -> NotFoundError:
     return NotFoundError("Projekt nebyl nalezen.", code="project_not_found")
+
+
+def project_limit_reached(limit: int) -> ForbiddenError:
+    return ForbiddenError(
+        f"Můžete mít nejvýše {limit} projektů. Smažte některý, chcete-li přidat další.",
+        code="project_limit_reached",
+        details={"limit": limit},
+    )
+
+
+@dataclass(frozen=True)
+class ProjectQuota:
+    """Kolik projektů uživatel má a kolik smí mít."""
+
+    used: int
+    limit: int
+
+    @property
+    def remaining(self) -> int:
+        return max(self.limit - self.used, 0)
+
+
+def count_user_projects(db: Session, owner: User) -> int:
+    return db.scalar(select(func.count()).where(Project.owner_id == owner.id)) or 0
+
+
+def get_quota(db: Session, owner: User) -> ProjectQuota:
+    return ProjectQuota(
+        used=count_user_projects(db, owner), limit=get_settings().max_projects_per_user
+    )
+
+
+def check_project_limit(db: Session, owner: User) -> None:
+    """Uživatel může přidat další projekt? (Jinak 403 project_limit_reached.)
+
+    Zamkne řádek uživatele do konce transakce – souběžná přidání téhož uživatele se
+    seřadí za sebe a limit nepřekročí.
+    """
+    db.execute(select(User.id).where(User.id == owner.id).with_for_update())
+    limit = get_settings().max_projects_per_user
+    if count_user_projects(db, owner) >= limit:
+        raise project_limit_reached(limit)
 
 
 def not_project_owner(action: str) -> ForbiddenError:
@@ -82,15 +125,16 @@ def create_project(
 
     Sleduje zadanou větev, jinak výchozí větev repozitáře; uloží i její poslední commit.
 
-    Chyby: 409 repozitář už uživatel přidal, 404 repozitář nebo větev neexistuje,
-    502/503 GitHub je nedostupný nebo omezil požadavky.
+    Chyby: 409 repozitář už uživatel přidal, 403 uživatel má maximum projektů,
+    404 repozitář nebo větev neexistuje, 502/503 GitHub je nedostupný nebo omezil požadavky.
     """
     ref = parse_repo_url(repo_url)
 
-    # Duplicitu zkontrolujeme ještě před voláním GitHubu – šetří to limit požadavků.
+    # Duplicitu a limit zkontrolujeme ještě před voláním GitHubu – šetří to limit požadavků.
     existing = find_by_repo_url(db, owner, ref.url)
     if existing:
         raise project_exists(existing.id)
+    check_project_limit(db, owner)
 
     metadata = github.get_repository(ref)
     # GitHub vrací správnou velikost písmen a nové jméno u přejmenovaného repozitáře.
@@ -190,15 +234,15 @@ def list_branches(
     return sorted(states, key=lambda state: not state.is_default)
 
 
-def sync_project(
-    db: Session, github: GitHubClient, project_id: uuid.UUID, user: User, branch: str | None = None
-) -> tuple[Project, bool]:
-    """Znovu načte projekt z GitHubu, případně přepne sledovanou větev. Smí jen autor.
+def refresh_project(
+    db: Session, github: GitHubClient, project: Project, branch: str | None = None
+) -> bool:
+    """Znovu načte projekt z GitHubu (bez kontroly oprávnění), případně přepne větev.
 
     Strukturu a klíčové soubory načte jen tehdy, když se commit změnil – šetří to limit
-    požadavků na GitHub. Vrátí projekt a příznak, zda se verze kódu změnila.
+    požadavků na GitHub. Vrátí, zda se verze kódu změnila. Úspěch smaže uloženou chybu
+    automatické aktualizace.
     """
-    project = get_own_project(db, project_id, user, "Aktualizovat projekt")
     metadata = github.get_repository(_repo_ref(project))
     target = branch or project.branch
     commit = github.get_commit(metadata.ref, target)
@@ -211,6 +255,16 @@ def sync_project(
 
     _apply_metadata(project, metadata)
     _apply_version(project, target, commit, snapshot)
+    project.sync_error = None
     db.commit()
     db.refresh(project)
+    return changed
+
+
+def sync_project(
+    db: Session, github: GitHubClient, project_id: uuid.UUID, user: User, branch: str | None = None
+) -> tuple[Project, bool]:
+    """Aktualizace na žádost uživatele (tlačítko Aktualizovat). Smí jen autor projektu."""
+    project = get_own_project(db, project_id, user, "Aktualizovat projekt")
+    changed = refresh_project(db, github, project, branch)
     return project, changed

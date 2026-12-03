@@ -14,6 +14,7 @@ from app.modules.projects.schemas import (
     BranchOut,
     ProjectCreate,
     ProjectDetail,
+    ProjectQuotaOut,
     ProjectSummary,
     ProjectSync,
     ProjectSyncResult,
@@ -32,6 +33,7 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
     status_code=status.HTTP_201_CREATED,
     responses={
         **AUTH_RESPONSES,
+        403: {"description": "Uživatel má maximální počet projektů."},
         404: {"description": "Repozitář nebo větev neexistuje (nebo není veřejný)."},
         409: {"description": "Repozitář už uživatel přidal."},
         422: {"description": "Neplatný odkaz na repozitář."},
@@ -54,6 +56,12 @@ def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHu
 def list_my_projects(user: CurrentUser, db: Db) -> list[ProjectSummary]:
     """Projekty přihlášeného uživatele, nejnovější první."""
     return [ProjectSummary.model_validate(p) for p in service.list_user_projects(db, user)]
+
+
+@router.get("/quota", responses=AUTH_RESPONSES)
+def get_quota(user: CurrentUser, db: Db) -> ProjectQuotaOut:
+    """Kolik projektů má přihlášený uživatel a kolik jich smí mít."""
+    return ProjectQuotaOut.model_validate(service.get_quota(db, user))
 
 
 @router.get(

@@ -58,6 +58,21 @@ class Settings(BaseSettings):
     # Falešný GitHub pro end-to-end testy (app/modules/projects/github_fake.py).
     github_fake: bool = False
 
+    # Kolik projektů smí mít jeden uživatel.
+    max_projects_per_user: int = Field(default=20, ge=1, le=1000)
+
+    # Automatická aktualizace projektů z GitHubu – plánovač běží v procesu backendu.
+    # Projekt se znovu načte, když od poslední aktualizace uplynul interval; v jednom kole
+    # se zpracuje nejvýše auto_sync_batch_size projektů (šetří limit požadavků na GitHub).
+    auto_sync_enabled: bool = True
+    auto_sync_interval_minutes: int = Field(default=360, ge=5, le=7 * 24 * 60)
+    auto_sync_batch_size: int = Field(default=25, ge=1, le=500)
+
+    @property
+    def auto_sync_active(self) -> bool:
+        """Plánovač běží? V testech nikdy (nesmí sahat na GitHub ani na data testů)."""
+        return self.auto_sync_enabled and self.environment != "test"
+
     @model_validator(mode="after")
     def check_production_security(self) -> Self:
         """Kontrola bezpečnostního nastavení (tajný klíč, cookie)."""

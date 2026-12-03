@@ -140,12 +140,18 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | adresy frontendu |
 | `GITHUB_TOKEN` | prázdné | volitelný token, zvýší limit GitHub API z 60 na 5000 požadavků/h |
 | `GITHUB_FAKE` | `false` | falešný GitHub pro testy (v produkci zakázán) |
+| `MAX_PROJECTS_PER_USER` | `20` | kolik projektů smí mít jeden uživatel |
+| `AUTO_SYNC_ENABLED` | `true` | automatická aktualizace projektů z GitHubu (v testech vždy vypnutá) |
+| `AUTO_SYNC_INTERVAL_MINUTES` | `360` | po kolika minutách se projekt znovu načte |
+| `AUTO_SYNC_BATCH_SIZE` | `25` | nejvýše tolik projektů v jednom kole plánovače |
 
 ## Řešení problémů
 
 - **GitHub vrací „omezil počet požadavků“** – bez tokenu povoluje GitHub 60 požadavků za hodinu.
   Vytvořte si token na <https://github.com/settings/tokens> (bez oprávnění) a vložte ho do
   `GITHUB_TOKEN` v `.env`.
+- **Automatickou aktualizaci chci spustit hned** – `python scripts/auto_sync.py` ve složce
+  `backend` provede jedno kolo (jinak běží samo každých pár minut po startu backendu).
 - **Port 8000 nebo 5173 je obsazený** – backend spusťte na jiném portu
   (`uvicorn app.main:app --port 8001`) a frontend s `VITE_BACKEND_URL=http://localhost:8001 npm run dev`.
 - **Testy backendu hlásí chybu připojení** – zkontrolujte, že běží databáze: `docker compose ps`.

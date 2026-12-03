@@ -1,11 +1,12 @@
 """Schémata modulu projects (vstupy a odpovědi API)."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
+from app.core.config import get_settings
 from app.modules.projects.url_parser import parse_repo_url
 
 
@@ -94,6 +95,8 @@ class ProjectDetail(ProjectSummary):
     commit_author: str | None
     commit_date: datetime | None
     synced_at: datetime
+    # Proč selhala poslední automatická aktualizace (None = v pořádku).
+    sync_error: str | None
     file_tree: list[TreeItem]
     key_files: list[KeyFileInfo]
     tree_truncated: bool
@@ -103,6 +106,15 @@ class ProjectDetail(ProjectSummary):
     def commit_url(self) -> str | None:
         """Odkaz na commit na GitHubu."""
         return f"{self.repo_url}/commit/{self.commit_sha}" if self.commit_sha else None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def next_sync_at(self) -> datetime | None:
+        """Kdy nejdřív proběhne automatická aktualizace (None = plánovač je vypnutý)."""
+        settings = get_settings()
+        if not settings.auto_sync_active:
+            return None
+        return self.synced_at + timedelta(minutes=settings.auto_sync_interval_minutes)
 
     @classmethod
     def from_project(cls, project: Any) -> "ProjectDetail":
@@ -131,3 +143,13 @@ class ProjectSyncResult(BaseModel):
     project: ProjectDetail
     # Načetl se novější commit nebo jiná větev (jinak byl projekt aktuální).
     changed: bool
+
+
+class ProjectQuotaOut(BaseModel):
+    """Kolik projektů uživatel má a kolik smí mít."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    used: int
+    limit: int
+    remaining: int

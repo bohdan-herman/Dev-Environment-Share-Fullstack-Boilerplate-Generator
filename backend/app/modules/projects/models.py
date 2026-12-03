@@ -63,6 +63,8 @@ class Project(UuidPrimaryKeyMixin, TimestampMixin, Base):
     synced_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Proč selhala poslední automatická aktualizace (např. repozitář byl smazán).
+    sync_error: Mapped[str | None] = mapped_column(String(255))
 
     # --- Metadata z GitHubu ---
     description: Mapped[str | None] = mapped_column(Text)

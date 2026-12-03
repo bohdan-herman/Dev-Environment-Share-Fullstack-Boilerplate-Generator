@@ -52,6 +52,7 @@ erDiagram
         varchar commit_author
         timestamptz commit_date
         timestamptz synced_at "poslední načtení z GitHubu"
+        varchar sync_error "chyba automatické aktualizace"
         text description
         varchar primary_language
         varchar license_spdx "např. MIT, null = neuvedena"
@@ -148,6 +149,7 @@ erDiagram
 | `commit_author` | `varchar(255)` | | autor commitu |
 | `commit_date` | `timestamptz` | | datum commitu |
 | `synced_at` | `timestamptz` | NOT NULL, výchozí `now()` | kdy se projekt naposledy načetl z GitHubu |
+| `sync_error` | `varchar(255)` | | proč selhala poslední automatická aktualizace; `NULL` = v pořádku |
 | `description` | `text` | | popis z GitHubu |
 | `primary_language` | `varchar(100)` | | hlavní jazyk podle GitHubu |
 | `license_spdx` | `varchar(100)` | | licence (např. `MIT`), `NULL` = neuvedena |
@@ -205,6 +207,7 @@ Tvar položek v `file_tree` a `key_files`:
 | `0002` | refresh tokeny |
 | `0003` | metadata projektu, struktura a klíčové soubory, stav |
 | `0004` | sledovaná větev a commit projektu, čas poslední aktualizace |
+| `0005` | chyba poslední automatické aktualizace |
 
 ```bash
 cd backend

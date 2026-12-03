@@ -290,3 +290,14 @@ def test_migration_0004_downgrade_removes_columns(migration_db: tuple[str, Engin
     command.downgrade(config, "0003")
     assert "branch" not in project_columns(engine)
     assert "synced_at" not in project_columns(engine)
+
+
+def test_migration_0005_adds_sync_error(migration_db: tuple[str, Engine]) -> None:
+    url, engine = migration_db
+    config = alembic_config(url)
+
+    command.upgrade(config, "0005")
+    assert "sync_error" in project_columns(engine)
+
+    command.downgrade(config, "0004")
+    assert "sync_error" not in project_columns(engine)
