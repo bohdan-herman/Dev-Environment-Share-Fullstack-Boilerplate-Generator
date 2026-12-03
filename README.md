@@ -140,10 +140,42 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | adresy frontendu |
 | `GITHUB_TOKEN` | prázdné | volitelný token, zvýší limit GitHub API z 60 na 5000 požadavků/h |
 | `GITHUB_FAKE` | `false` | falešný GitHub pro testy (v produkci zakázán) |
+| `GITHUB_OAUTH_CLIENT_ID` / `_SECRET` | prázdné | klíče pro přihlášení přes GitHub |
+| `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` | prázdné | klíče pro přihlášení přes Google |
+| `OAUTH_REDIRECT_BASE_URL` | `http://localhost:5173` | adresa, na které prohlížeč dosáhne na `/api` (z ní je callback) |
+| `FRONTEND_URL` | `http://localhost:5173` | kam se uživatel vrátí po přihlášení |
+| `OAUTH_FAKE` | `false` | falešní poskytovatelé přihlášení pro vývoj a testy (v produkci zakázán) |
 | `MAX_PROJECTS_PER_USER` | `20` | kolik projektů smí mít jeden uživatel |
 | `AUTO_SYNC_ENABLED` | `true` | automatická aktualizace projektů z GitHubu (v testech vždy vypnutá) |
 | `AUTO_SYNC_INTERVAL_MINUTES` | `360` | po kolika minutách se projekt znovu načte |
 | `AUTO_SYNC_BATCH_SIZE` | `25` | nejvýše tolik projektů v jednom kole plánovače |
+
+## Přihlášení přes GitHub a Google
+
+Tlačítka „Pokračovat přes GitHub / Google“ se zobrazí, jen když má server nastavené klíče.
+Lokálně lze vše vyzkoušet i bez klíčů s `OAUTH_FAKE=true` (přihlásí ukázkového uživatele).
+
+**GitHub** – <https://github.com/settings/developers> → *OAuth Apps* → *New OAuth App*:
+
+| Pole | Hodnota (lokálně) |
+|---|---|
+| Homepage URL | `http://localhost:5173` |
+| Authorization callback URL | `http://localhost:5173/api/auth/oauth/github/callback` |
+
+Client ID a vygenerovaný Client secret vložte do `GITHUB_OAUTH_CLIENT_ID` a `GITHUB_OAUTH_CLIENT_SECRET`.
+
+**Google** – <https://console.cloud.google.com/apis/credentials> → *Create credentials* →
+*OAuth client ID* → typ *Web application* (nejdřív je potřeba nastavit *OAuth consent screen*):
+
+| Pole | Hodnota (lokálně) |
+|---|---|
+| Authorized redirect URIs | `http://localhost:5173/api/auth/oauth/google/callback` |
+
+Client ID a secret vložte do `GOOGLE_OAUTH_CLIENT_ID` a `GOOGLE_OAUTH_CLIENT_SECRET`. V produkci
+se místo `http://localhost:5173` použije adresa nasazené aplikace (`OAUTH_REDIRECT_BASE_URL`).
+
+Aplikace žádá jen o identitu a e-mail. Účet se propojí podle **ověřeného** e-mailu: kdo už má účet
+se stejným e-mailem, přihlásí se do něj; jinak vznikne nový účet bez hesla.
 
 ## Řešení problémů
 

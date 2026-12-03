@@ -5,7 +5,8 @@ Alembic (autogenerate) a testy. Každý nový model je potřeba přidat sem.
 """
 
 from app.modules.auth.models import RefreshToken
+from app.modules.oauth.models import OAuthAccount
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
-__all__ = ["Project", "RefreshToken", "User"]
+__all__ = ["OAuthAccount", "Project", "RefreshToken", "User"]

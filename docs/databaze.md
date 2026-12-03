@@ -11,6 +11,7 @@ u každé je uvedeno, ve kterém výstupu vzniká.
 ```mermaid
 erDiagram
     users ||--o{ refresh_tokens : "má"
+    users ||--o{ oauth_accounts : "přihlašuje se přes"
     users ||--o{ projects : "přidává"
     users ||--o{ analyses : "spouští"
     users ||--o{ ratings : "hodnotí"
@@ -26,10 +27,20 @@ erDiagram
         uuid id PK
         varchar email UK "unikátní bez ohledu na velikost písmen"
         varchar username UK "unikátní bez ohledu na velikost písmen"
-        varchar password_hash "pouze hash, nikdy heslo"
+        varchar password_hash "pouze hash; null = jen GitHub/Google"
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
+    }
+    oauth_accounts {
+        uuid id PK
+        uuid user_id FK
+        varchar provider "github / google"
+        varchar provider_user_id "UK spolu s provider"
+        varchar email
+        varchar login
+        timestamptz last_login_at
+        timestamptz created_at
     }
     refresh_tokens {
         uuid id PK
@@ -128,7 +139,7 @@ erDiagram
 | `id` | `uuid` | PK | identifikátor uživatele |
 | `email` | `varchar(255)` | NOT NULL, unikátní index na `lower(email)` | přihlašovací e-mail |
 | `username` | `varchar(50)` | NOT NULL, unikátní index na `lower(username)` | veřejné jméno |
-| `password_hash` | `varchar(255)` | NOT NULL | hash hesla (bcrypt) |
+| `password_hash` | `varchar(255)` | | hash hesla (bcrypt); `NULL` = účet jen přes GitHub/Google |
 | `is_active` | `boolean` | NOT NULL, výchozí `true` | zablokovaný účet se nemůže přihlásit |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas registrace |
 | `updated_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas poslední změny |
@@ -171,6 +182,24 @@ Tvar položek v `file_tree` a `key_files`:
 {"path": "README.md", "size": 3193, "content": "# …", "truncated": false, "skipped": null}
 ```
 
+### `oauth_accounts`
+
+Propojení uživatele s účtem na GitHubu nebo Googlu. Jeden uživatel může mít oba.
+
+| Sloupec | Typ | Omezení | Popis |
+|---|---|---|---|
+| `id` | `uuid` | PK | identifikátor |
+| `user_id` | `uuid` | NOT NULL, FK → `users.id`, `ON DELETE CASCADE`, index | uživatel |
+| `provider` | `varchar(20)` | NOT NULL, `CHECK IN ('github', 'google')` | poskytovatel |
+| `provider_user_id` | `varchar(255)` | NOT NULL | stálé ID účtu u poskytovatele |
+| `email` | `varchar(255)` | | ověřený e-mail u poskytovatele (při posledním přihlášení) |
+| `login` | `varchar(255)` | | přezdívka u poskytovatele |
+| `last_login_at` | `timestamptz` | | poslední přihlášení tímto účtem |
+| `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas propojení |
+
+Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes OAuth nemá heslo
+(`users.password_hash` je `NULL`) a heslem se přihlásit nemůže.
+
 ### `refresh_tokens`
 
 | Sloupec | Typ | Omezení | Popis |
@@ -208,6 +237,7 @@ Tvar položek v `file_tree` a `key_files`:
 | `0003` | metadata projektu, struktura a klíčové soubory, stav |
 | `0004` | sledovaná větev a commit projektu, čas poslední aktualizace |
 | `0005` | chyba poslední automatické aktualizace |
+| `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
 
 ```bash
 cd backend

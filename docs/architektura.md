@@ -110,6 +110,36 @@ flowchart LR
 4. Frontend posílá access token v hlavičce `Authorization: Bearer ...`; po jeho vypršení
    získá nový přes `POST /api/auth/refresh`.
 
+### 3.1.1 Přihlášení přes GitHub a Google (OAuth 2.0)
+
+```mermaid
+sequenceDiagram
+    actor U as Uživatel
+    participant FE as Frontend
+    participant BE as Backend (oauth)
+    participant P as GitHub / Google
+    participant DB as PostgreSQL
+
+    U->>FE: Pokračovat přes GitHub
+    FE->>BE: GET /api/auth/oauth/github/start?next=/projects
+    BE-->>U: 302 na GitHub + cookie se state a PKCE
+    U->>P: přihlásí se a povolí přístup
+    P-->>U: 302 na /api/auth/oauth/github/callback?code&state
+    U->>BE: callback (s cookie)
+    BE->>BE: ověří state a cookie
+    BE->>P: kód + PKCE verifier → access token
+    BE->>P: identita a ověřený e-mail
+    BE->>DB: najde / propojí / vytvoří uživatele
+    BE-->>U: 302 na /projects + refresh token v cookie
+```
+
+- **state** v podepsané httpOnly cookie chrání proti podvrženému přihlášení (CSRF),
+  **PKCE** zajistí, že kód z adresy nikdo jiný nevymění za token.
+- Účet se propojí jen podle e-mailu, který poskytovatel **ověřil**; jinak by šlo převzít cizí účet.
+- `next` smí být jen cesta v aplikaci (ochrana proti open redirect).
+- Chyby (zrušení, vypršení, neověřený e-mail…) vrátí uživatele na `/login?oauth_error=<kód>`.
+- Pro testy existují falešní poskytovatelé (`OAUTH_FAKE=true`), v produkci jsou zakázaní.
+
 ### 3.2 Přidání projektu odkazem na repozitář
 
 ```mermaid
