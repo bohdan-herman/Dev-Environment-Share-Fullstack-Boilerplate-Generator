@@ -48,12 +48,13 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
   }
 
   return (
-    <Card as="section" aria-labelledby="verze-kodu" className="flex flex-col gap-3 p-4">
+    <Card as="section" aria-labelledby="verze-kodu" className="flex h-full flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="verze-kodu" className="font-semibold">
+        <h2 id="verze-kodu" className="shrink-0 font-semibold">
           Verze kódu
         </h2>
-        <div className="flex items-center gap-2">
+        {/* Na úzkém displeji se zúží výběr větve (název se zkrátí), ne nadpis. */}
+        <div className="flex min-w-0 items-center gap-2">
           {canEdit ? (
             <BranchPicker
               projectId={project.id}
@@ -75,7 +76,7 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
               disabled={syncing}
               aria-label="Aktualizovat"
               title="Načíst nejnovější commit z GitHubu"
-              className="border-border text-fg-muted hover:text-fg hover:bg-surface grid size-9 place-items-center rounded-lg border transition-colors disabled:opacity-60"
+              className="border-border text-fg-muted hover:text-fg hover:bg-surface grid size-9 shrink-0 place-items-center rounded-lg border transition-colors disabled:opacity-60"
             >
               <RefreshIcon className={cn('size-4', syncing && 'animate-spin')} />
             </button>
@@ -105,7 +106,7 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
 
 function BranchChip({ branch, isDefault }: { branch: string; isDefault: boolean }) {
   return (
-    <span className="border-border bg-surface inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
+    <span className="border-border bg-surface inline-flex max-w-56 min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
       <BranchIcon className="text-fg-subtle size-4 shrink-0" />
       <code className="truncate">{branch}</code>
       {isDefault && <span className="text-fg-subtle text-xs">výchozí</span>}
@@ -158,7 +159,7 @@ function CommitCard({ project }: { project: ProjectDetail }) {
 function SyncStatus({ project }: { project: ProjectDetail }) {
   const healthy = !project.sync_error
   return (
-    <p className="text-fg-subtle flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+    <p className="text-fg-subtle mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
       <span
         aria-hidden="true"
         className={cn('size-1.5 rounded-full', healthy ? 'bg-success' : 'bg-danger')}
@@ -247,7 +248,7 @@ function BranchPicker({ projectId, current, isDefault, disabled, onSelect }: Bra
   }
 
   return (
-    <div ref={container} className="relative">
+    <div ref={container} className="relative min-w-0">
       <button
         type="button"
         onClick={() => void toggle()}
@@ -256,7 +257,7 @@ function BranchPicker({ projectId, current, isDefault, disabled, onSelect }: Bra
         aria-expanded={open}
         aria-label="Změnit větev"
         title="Změnit větev"
-        className="border-border bg-surface hover:border-primary/50 inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm transition-colors disabled:opacity-60"
+        className="border-border bg-surface hover:border-primary/50 inline-flex w-full max-w-56 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm transition-colors disabled:opacity-60"
       >
         <BranchIcon className="text-fg-subtle size-4 shrink-0" />
         <code className="truncate">{current}</code>
@@ -267,7 +268,7 @@ function BranchPicker({ projectId, current, isDefault, disabled, onSelect }: Bra
       </button>
 
       {open && (
-        <div className="border-border bg-surface-raised absolute top-full right-0 z-20 mt-2 flex w-72 flex-col overflow-hidden rounded-xl border shadow-xl">
+        <div className="border-border bg-surface-raised absolute top-full right-0 z-20 mt-2 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border shadow-xl">
           {branches === null && !error && (
             <p className="text-fg-muted flex items-center gap-2 px-3 py-3 text-sm">
               <Spinner size="sm" decorative />

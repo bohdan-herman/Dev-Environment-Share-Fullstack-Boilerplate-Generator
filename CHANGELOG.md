@@ -53,6 +53,8 @@ Přehled změn podle výstupů projektu. Formát vychází z [Keep a Changelog](
   data načítá sám.
 - Přehlednější karta Verze kódu: přepínač větví s rozbalovacím seznamem, commit s relativním
   časem a stav poslední a příští kontroly.
+- Lepší zobrazení na telefonu a tabletu: žádná stránka není širší než displej, větší položky
+  mobilního menu (včetně Můj účet), na tabletu rozložení do dvou sloupců.
 
 ### Kvalita
 

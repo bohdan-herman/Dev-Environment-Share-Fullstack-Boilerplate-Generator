@@ -86,9 +86,10 @@ function StepBlock({ step, index, active, desktop, onActive }: StepBlockProps) {
       whileInView={{ opacity: desktop && !active ? 0.25 : 1, y: 0, filter: 'blur(0px)' }}
       viewport={{ amount: 0.3 }}
       transition={{ duration: 0.7, ease: EASE_OUT }}
-      className="flex flex-col gap-6 lg:min-h-[78vh] lg:justify-center"
+      // Na tabletu stojí text a ukázka vedle sebe, na mobilu ukázka pod textem.
+      className="flex min-w-0 flex-col gap-6 md:grid md:grid-cols-2 md:items-center md:gap-8 lg:flex lg:min-h-[78vh] lg:items-stretch lg:justify-center"
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="flex items-center gap-3">
           <span
             aria-hidden="true"
@@ -100,7 +101,7 @@ function StepBlock({ step, index, active, desktop, onActive }: StepBlockProps) {
           {step.upcoming && <Badge>Připravujeme</Badge>}
         </div>
         <h3 className="text-2xl font-bold sm:text-3xl">{step.title}</h3>
-        <p className="text-fg-muted text-lg leading-relaxed">{step.text}</p>
+        <p className="text-fg-muted text-base leading-relaxed sm:text-lg">{step.text}</p>
         <div className="flex flex-col gap-2">
           {step.points.map((point) => (
             <p key={point} className="text-fg-muted flex items-start gap-2 text-sm">
@@ -125,7 +126,7 @@ function InlineVisual({ visual: Visual }: { visual: ComponentType<StepVisualProp
     <div
       ref={ref}
       aria-hidden="true"
-      className="border-border bg-surface-raised/80 min-h-[360px] rounded-2xl border p-4 shadow-[0_30px_80px_-40px_var(--app-glow)] backdrop-blur"
+      className="border-border bg-surface-raised/80 min-h-[300px] min-w-0 rounded-2xl border p-3 shadow-[0_30px_80px_-40px_var(--app-glow)] backdrop-blur sm:min-h-[340px] sm:p-4"
     >
       <Visual playing={visible} />
     </div>
@@ -184,7 +185,10 @@ export function HowItWorks() {
   const onActive = useCallback((index: number) => setActive(index), [])
 
   return (
-    <section aria-labelledby="jak-to-funguje" className="mx-auto max-w-6xl px-4 py-16 lg:py-24">
+    <section
+      aria-labelledby="jak-to-funguje"
+      className="mx-auto max-w-6xl px-4 py-12 sm:py-16 lg:py-24"
+    >
       <Reveal inView className="flex flex-col items-center gap-3 text-center">
         <h2 id="jak-to-funguje" className="text-3xl font-bold sm:text-4xl">
           Jak to funguje
@@ -194,9 +198,10 @@ export function HowItWorks() {
         </p>
       </Reveal>
 
-      <div className="mt-12 grid gap-12 lg:mt-0 lg:grid-cols-2 lg:gap-16">
-        <div className="relative">
-          <ol className="flex flex-col gap-20 lg:gap-0">
+      {/* grid-cols-1 = minmax(0, 1fr): dlouhý obsah ukázky nesmí roztáhnout stránku do šířky. */}
+      <div className="mt-10 grid grid-cols-1 gap-12 sm:mt-12 lg:mt-0 lg:grid-cols-2 lg:gap-16">
+        <div className="relative min-w-0">
+          <ol className="flex flex-col gap-16 sm:gap-20 lg:gap-0">
             {STEPS.map((step, index) => (
               <StepBlock
                 key={step.title}

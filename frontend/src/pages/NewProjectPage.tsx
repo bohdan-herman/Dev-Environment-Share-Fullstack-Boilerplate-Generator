@@ -61,7 +61,7 @@ export function NewProjectPage() {
   return (
     <main className="relative isolate -mt-16 overflow-hidden pt-16">
       <Backdrop className="opacity-70" />
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-12">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8 sm:py-12">
         <Reveal as="div" className="text-sm">
           <nav>
             <Link to="/projects" className="text-link hover:underline">
@@ -78,7 +78,7 @@ export function NewProjectPage() {
         </Reveal>
 
         <Reveal delay={0.12}>
-          <Card className="p-6 shadow-[0_30px_80px_-40px_var(--app-glow)]">
+          <Card className="p-4 shadow-[0_30px_80px_-40px_var(--app-glow)] sm:p-6">
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
               {full && (
                 <Alert variant="error" title="Dosáhli jste limitu projektů">

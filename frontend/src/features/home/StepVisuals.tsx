@@ -323,10 +323,13 @@ export function AiVisual({ playing }: StepVisualProps) {
                     initial={{ opacity: 0, x: -6 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: phase === 1 ? index * 0.42 : 0, duration: 0.3 }}
-                    className="flex gap-3 whitespace-pre"
+                    // Na úzkém displeji se dlouhý řádek zalomí, místo aby přetekl z okna.
+                    className="flex gap-3 whitespace-pre-wrap"
                   >
-                    <span className="text-fg-subtle w-4 text-right select-none">{index + 1}</span>
-                    <span>
+                    <span className="text-fg-subtle w-4 shrink-0 text-right select-none">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 break-words">
                       {line.map(([text, className], part) => (
                         <span key={part} className={className}>
                           {text}
