@@ -479,3 +479,108 @@ describe('ProjectDetailPage – verze kódu', () => {
     expect(within(version).queryByRole('button', { name: 'Změnit větev' })).not.toBeInTheDocument()
   })
 })
+
+// --- Limit projektů -------------------------------------------------------------------
+
+describe('limit projektů na účet', () => {
+  const quota = (used: number, limit = 20) => ({
+    status: 200,
+    body: { used, limit, remaining: Math.max(limit - used, 0) },
+  })
+
+  it('seznam ukáže počet projektů z limitu', async () => {
+    mockApi({
+      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/quota': quota(3),
+    })
+
+    renderRoute('/projects')
+
+    expect(await screen.findByText('Projekty: 3 z 20')).toBeInTheDocument()
+    expect(screen.getByRole('meter', { name: 'Využití limitu projektů' })).toHaveAttribute(
+      'aria-valuenow',
+      '3',
+    )
+    expect(screen.getByRole('link', { name: '+ Přidat projekt' })).toBeInTheDocument()
+  })
+
+  it('při plném limitu seznam nenabídne přidání', async () => {
+    mockApi({
+      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/quota': quota(20),
+    })
+
+    renderRoute('/projects')
+
+    expect(await screen.findByText(/Máte maximum 20 projektů/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '+ Přidat projekt' })).not.toBeInTheDocument()
+  })
+
+  it('při plném limitu formulář vysvětlí proč a nejde odeslat', async () => {
+    mockApi({ '/api/projects/quota': quota(20) })
+
+    renderRoute('/projects/new')
+
+    expect(await screen.findByText('Dosáhli jste limitu projektů')).toBeInTheDocument()
+    expect(screen.getByLabelText('Odkaz na repozitář')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Přidat projekt' })).toBeDisabled()
+  })
+
+  it('odmítnutí serverem kvůli limitu ukáže jeho zprávu', async () => {
+    mockApi({
+      '/api/projects/quota': quota(19),
+      'POST /api/projects': apiError(
+        403,
+        'project_limit_reached',
+        'Můžete mít nejvýše 20 projektů. Smažte některý, chcete-li přidat další.',
+        { limit: 20 },
+      ),
+    })
+    const user = userEvent.setup()
+    renderRoute('/projects/new')
+
+    await user.type(await screen.findByLabelText('Odkaz na repozitář'), 'https://github.com/a/b')
+    await user.click(screen.getByRole('button', { name: 'Přidat projekt' }))
+
+    expect(await screen.findByText(/Můžete mít nejvýše 20 projektů/)).toBeInTheDocument()
+  })
+})
+
+describe('ProjectDetailPage – automatická aktualizace', () => {
+  const DETAIL = `/api/projects/${PROJECT.id}`
+
+  it('ukáže, kdy proběhne další automatická kontrola', async () => {
+    const future = new Date(Date.now() + 3 * 3600 * 1000).toISOString()
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, next_sync_at: future } } })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(version).toHaveTextContent('Další automatická kontrola')
+  })
+
+  it('bez plánovače na serveru informaci o další kontrole nezobrazí', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, next_sync_at: null } } })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(version).not.toHaveTextContent('automatická kontrola')
+  })
+
+  it('ukáže chybu poslední automatické aktualizace', async () => {
+    mockApi({
+      [DETAIL]: {
+        status: 200,
+        body: { ...PROJECT, sync_error: 'Repozitář neexistuje nebo není veřejný.' },
+      },
+    })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(within(version).getByRole('alert')).toHaveTextContent(
+      'Automatická aktualizace selhalaRepozitář neexistuje nebo není veřejný.',
+    )
+  })
+})

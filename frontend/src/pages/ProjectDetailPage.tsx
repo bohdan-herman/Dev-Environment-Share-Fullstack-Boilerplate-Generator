@@ -1,8 +1,18 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type JSX, type ReactNode, type SVGProps } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
 import { deleteProject, getProject, type KeyFileInfo, type ProjectDetail } from '../api/projects'
+import {
+  BranchIcon,
+  CodeIcon,
+  ExternalIcon,
+  FileIcon,
+  ScaleIcon,
+  StarIcon,
+  TrashIcon,
+  TreeIcon,
+} from '../components/icons'
 import { Reveal } from '../components/motion/Reveal'
 import { Alert } from '../components/ui/Alert'
 import { Badge } from '../components/ui/Badge'
@@ -13,6 +23,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useAuth } from '../features/auth/useAuth'
+import { cn } from '../lib/cn'
 import { formErrorMessage } from '../features/auth/validation'
 import { CodeVersion } from '../features/projects/CodeVersion'
 import { FileTree } from '../features/projects/FileTree'
@@ -29,14 +40,19 @@ const SKIPPED_LABELS: Record<NonNullable<KeyFileInfo['skipped']>, string> = {
 function KeyFiles({ files }: { files: KeyFileInfo[] }) {
   if (files.length === 0) {
     return (
-      <p className="text-fg-subtle text-sm">V repozitáři jsme nenašli žádné klíčové soubory.</p>
+      <p className="text-fg-subtle px-4 py-3 text-sm">
+        V repozitáři jsme nenašli žádné klíčové soubory.
+      </p>
     )
   }
   return (
-    <ul className="divide-border border-border bg-surface-raised divide-y rounded-xl border">
+    <ul className="divide-border divide-y">
       {files.map((file) => (
         <li key={file.path} className="flex items-center justify-between gap-4 px-4 py-2 text-sm">
-          <code className="truncate">{file.path}</code>
+          <code className="flex min-w-0 items-center gap-2">
+            <FileIcon className="text-fg-subtle size-4 shrink-0" />
+            <span className="truncate">{file.path}</span>
+          </code>
           <span className="text-fg-subtle flex shrink-0 items-center gap-2 text-xs">
             {formatSize(file.size)}
             {file.truncated && <Badge>oříznuto</Badge>}
@@ -48,12 +64,55 @@ function KeyFiles({ files }: { files: KeyFileInfo[] }) {
   )
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function StatTile({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: (props: SVGProps<SVGSVGElement>) => JSX.Element
+  label: string
+  value: string
+}) {
   return (
-    <div>
-      <dt className="text-fg-subtle text-xs">{label}</dt>
-      <dd className="font-medium">{value}</dd>
+    <div className="border-border bg-surface-raised/80 flex items-center gap-3 rounded-xl border px-4 py-3 backdrop-blur-sm">
+      <span className="bg-primary/10 text-link grid size-10 shrink-0 place-items-center rounded-lg">
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-fg-subtle text-xs">{label}</dt>
+        <dd className="truncate text-lg font-semibold" title={value}>
+          {value}
+        </dd>
+      </div>
     </div>
+  )
+}
+
+/** Panel dashboardu: nadpis s ikonou nahoře, obsah se posouvá uvnitř. */
+function Panel({
+  title,
+  icon: Icon,
+  aside,
+  children,
+  className,
+}: {
+  title: string
+  icon: (props: SVGProps<SVGSVGElement>) => JSX.Element
+  aside?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <Card as="section" aria-label={title} className={cn('flex min-h-0 flex-col p-0!', className)}>
+      <div className="border-border flex items-center justify-between gap-2 border-b px-4 py-3">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Icon className="text-fg-subtle size-4" />
+          {title}
+        </h2>
+        {aside}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+    </Card>
   )
 }
 
@@ -86,67 +145,103 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
   }
 
   return (
-    <article className="flex flex-col gap-8">
-      <Reveal as="div" className="flex flex-col gap-3">
-        <header className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold break-all">{project.full_name}</h1>
-            <StatusBadge status={project.status} />
+    <article className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+      <Reveal as="div">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <span
+              aria-hidden="true"
+              className="from-primary to-accent text-on-primary grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-lg font-bold shadow-[0_10px_30px_-12px_var(--app-glow)]"
+            >
+              {project.repo_name.slice(0, 2).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold break-all">{project.full_name}</h1>
+                <StatusBadge status={project.status} />
+              </div>
+              <p className="text-fg-muted line-clamp-1 text-sm" title={project.description ?? ''}>
+                {project.description ?? 'Repozitář nemá popis.'}
+                <span className="text-fg-subtle"> · Přidáno {formatDate(project.created_at)}</span>
+              </p>
+            </div>
           </div>
-          <p className="text-fg-muted">{project.description ?? 'Repozitář nemá popis.'}</p>
-          <a
-            href={project.repo_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClasses('secondary', 'sm', 'self-start')}
-          >
-            Otevřít na GitHubu ↗
-          </a>
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href={project.repo_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClasses('secondary', 'sm')}
+            >
+              <ExternalIcon className="size-4" />
+              Otevřít na GitHubu
+            </a>
+            {isOwner && (
+              <Button variant="danger" size="sm" onClick={() => setConfirmOpen(true)}>
+                <TrashIcon className="size-4" />
+                Smazat projekt
+              </Button>
+            )}
+          </div>
         </header>
-      </Reveal>
-
-      <Reveal delay={0.08}>
-        <Card as="section" aria-label="Údaje o repozitáři" className="p-5">
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Fact label="Jazyk" value={project.primary_language ?? 'neuveden'} />
-            <Fact label="Licence" value={licenseLabel(project.license_spdx)} />
-            <Fact label="Hvězdy" value={formatNumber(project.stars)} />
-            <Fact label="Výchozí větev" value={project.default_branch} />
-          </dl>
-        </Card>
-      </Reveal>
-
-      <Reveal delay={0.11}>
-        <CodeVersion project={project} canEdit={isOwner} onUpdated={setProject} />
-      </Reveal>
-
-      <Reveal as="section" delay={0.14} className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Klíčové soubory</h2>
-        <KeyFiles files={project.key_files} />
-      </Reveal>
-
-      <Reveal as="section" delay={0.2} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Struktura</h2>
-          <p className="text-fg-subtle text-sm">
-            {formatNumber(files)} souborů, {formatNumber(dirs)} složek
-          </p>
-        </div>
-        {project.tree_truncated && (
-          <Alert>Repozitář je velký, uložena je jen část struktury.</Alert>
+        {deleteError && (
+          <Alert variant="error" className="mt-3">
+            {deleteError}
+          </Alert>
         )}
-        <FileTree items={project.file_tree} />
-        <p className="text-fg-subtle text-sm">Přidáno {formatDate(project.created_at)}</p>
       </Reveal>
 
-      {isOwner && (
-        <section className="border-border flex flex-col gap-3 border-t pt-6">
-          {deleteError && <Alert variant="error">{deleteError}</Alert>}
-          <Button variant="danger" className="self-start" onClick={() => setConfirmOpen(true)}>
-            Smazat projekt
-          </Button>
+      <Reveal delay={0.05}>
+        <section aria-label="Údaje o repozitáři">
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <StatTile
+              icon={CodeIcon}
+              label="Jazyk"
+              value={project.primary_language ?? 'neuveden'}
+            />
+            <StatTile icon={ScaleIcon} label="Licence" value={licenseLabel(project.license_spdx)} />
+            <StatTile icon={StarIcon} label="Hvězdy" value={formatNumber(project.stars)} />
+            <StatTile icon={BranchIcon} label="Výchozí větev" value={project.default_branch} />
+          </dl>
         </section>
-      )}
+      </Reveal>
+
+      {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř. */}
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
+          <Reveal delay={0.1}>
+            <CodeVersion project={project} canEdit={isOwner} onUpdated={setProject} />
+          </Reveal>
+          <Reveal delay={0.15} className="flex min-h-0 flex-1 flex-col">
+            <Panel
+              title="Klíčové soubory"
+              icon={FileIcon}
+              aside={<span className="text-fg-subtle text-xs">{project.key_files.length}</span>}
+              className="max-h-80 flex-1 lg:max-h-none"
+            >
+              <KeyFiles files={project.key_files} />
+            </Panel>
+          </Reveal>
+        </div>
+
+        <Reveal delay={0.2} className="flex min-h-0 flex-col lg:col-span-7">
+          <Panel
+            title="Struktura"
+            icon={TreeIcon}
+            aside={
+              <span className="text-fg-subtle text-xs">
+                {formatNumber(files)} souborů, {formatNumber(dirs)} složek
+              </span>
+            }
+            className="max-h-[28rem] flex-1 lg:max-h-none"
+          >
+            {project.tree_truncated && (
+              <Alert className="m-3">Repozitář je velký, uložena je jen část struktury.</Alert>
+            )}
+            <FileTree items={project.file_tree} className="p-3" />
+          </Panel>
+        </Reveal>
+      </div>
 
       <ConfirmDialog
         open={confirmOpen}
@@ -166,12 +261,18 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
 
 function DetailSkeleton() {
   return (
-    <div role="status" className="flex flex-col gap-6">
+    <div role="status" className="flex flex-col gap-4">
       <span className="sr-only">Načítání projektu…</span>
-      <Skeleton className="h-8 w-1/2" />
-      <Skeleton className="h-4 w-3/4" />
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-40 w-full" />
+      <Skeleton className="h-12 w-1/2" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[1, 2, 3, 4].map((item) => (
+          <Skeleton key={item} className="h-16" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Skeleton className="h-64 lg:col-span-5" />
+        <Skeleton className="h-64 lg:col-span-7" />
+      </div>
     </div>
   )
 }
@@ -183,7 +284,8 @@ export function ProjectDetailPage() {
   const notFound = error instanceof ApiError && (error.status === 404 || error.status === 422)
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-10">
+    // Na širokých obrazovkách zabere dashboard přesně výšku okna pod hlavičkou.
+    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 lg:h-[calc(100dvh-4rem)]">
       <nav className="text-sm">
         <Link to="/projects" className="text-link hover:underline">
           ← Moje projekty

@@ -45,6 +45,10 @@ export interface ProjectDetail extends ProjectSummary {
   commit_url: string | null
   /** Kdy se projekt naposledy načetl z GitHubu. */
   synced_at: string
+  /** Proč selhala poslední automatická aktualizace (null = v pořádku). */
+  sync_error: string | null
+  /** Kdy nejdřív proběhne automatická aktualizace (null = na serveru je vypnutá). */
+  next_sync_at: string | null
   file_tree: TreeItem[]
   key_files: KeyFileInfo[]
   tree_truncated: boolean
@@ -90,4 +94,15 @@ export function syncProject(id: string, branch?: string): Promise<SyncResult> {
     method: 'POST',
     body: branch ? { branch } : {},
   })
+}
+
+export interface ProjectQuota {
+  used: number
+  limit: number
+  remaining: number
+}
+
+/** Kolik projektů uživatel má a kolik jich smí mít. */
+export function getProjectQuota(signal?: AbortSignal): Promise<ProjectQuota> {
+  return apiFetch<ProjectQuota>('/api/projects/quota', { signal })
 }

@@ -1,4 +1,5 @@
 import type { TreeItem } from '../../api/projects'
+import { cn } from '../../lib/cn'
 import { formatSize } from './format'
 import { buildTree, type TreeNode } from './tree'
 
@@ -33,8 +34,8 @@ function Node({ node }: { node: TreeNode }) {
   )
 }
 
-/** Rozbalovací strom souborů repozitáře. */
-export function FileTree({ items }: { items: TreeItem[] }) {
+/** Rozbalovací strom souborů repozitáře. `className` přepíše rámeček a výšku seznamu. */
+export function FileTree({ items, className }: { items: TreeItem[]; className?: string }) {
   const tree = buildTree(items)
   if (tree.length === 0) {
     return <p className="text-fg-subtle text-sm">Repozitář je prázdný.</p>
@@ -42,7 +43,10 @@ export function FileTree({ items }: { items: TreeItem[] }) {
   return (
     <ul
       aria-label="Struktura repozitáře"
-      className="border-border bg-surface-raised max-h-96 overflow-auto rounded-xl border p-3 font-mono text-sm"
+      className={cn(
+        'font-mono text-sm',
+        className ?? 'border-border bg-surface-raised max-h-96 overflow-auto rounded-xl border p-3',
+      )}
     >
       {tree.map((node) => (
         <Node key={node.path} node={node} />

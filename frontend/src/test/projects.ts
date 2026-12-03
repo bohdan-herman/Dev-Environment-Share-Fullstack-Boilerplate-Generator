@@ -25,6 +25,8 @@ export function makeProject(overrides: Partial<ProjectDetail> = {}): ProjectDeta
     commit_date: '2026-11-30T18:45:00Z',
     commit_url: 'https://github.com/fastapi/typer/commit/3f2a9c1e7b4d5a6f8e9d0c1b2a3f4e5d6c7b8a90',
     synced_at: '2026-12-01T09:00:00Z',
+    sync_error: null,
+    next_sync_at: '2026-12-01T15:00:00Z',
     file_tree: [
       { path: 'README.md', type: 'file', size: 14500 },
       { path: 'typer', type: 'dir', size: null },

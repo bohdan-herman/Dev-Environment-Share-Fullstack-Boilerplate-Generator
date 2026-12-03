@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 
 import { listBranches, syncProject, type BranchInfo, type ProjectDetail } from '../../api/projects'
+import { ClockIcon, RefreshIcon } from '../../components/icons'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -49,21 +50,27 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
   }
 
   return (
-    <Card as="section" aria-labelledby="verze-kodu" className="flex flex-col gap-4 p-5">
+    <Card as="section" aria-labelledby="verze-kodu" className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="verze-kodu" className="text-lg font-semibold">
+        <h2 id="verze-kodu" className="font-semibold">
           Verze kódu
         </h2>
         {canEdit && (
           <Button variant="secondary" size="sm" loading={syncing} onClick={() => void sync()}>
+            {!syncing && <RefreshIcon className="size-4" />}
             {syncing ? 'Aktualizuji…' : 'Aktualizovat'}
           </Button>
         )}
       </div>
 
       {error && <Alert variant="error">{error}</Alert>}
+      {project.sync_error && !error && (
+        <Alert variant="error" title="Automatická aktualizace selhala">
+          {project.sync_error}
+        </Alert>
+      )}
 
-      <dl className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <dl className="grid gap-3">
         <div>
           <dt className="text-fg-subtle text-xs">Větev</dt>
           <dd className="flex flex-wrap items-center gap-2 font-medium">
@@ -86,9 +93,15 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
       </dl>
 
       <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <p className="text-fg-subtle text-xs">
-          Načteno z GitHubu {formatDateTime(project.synced_at)}
-        </p>
+        <div className="text-fg-subtle flex flex-col gap-0.5 text-xs">
+          <p>Načteno z GitHubu {formatDateTime(project.synced_at)}</p>
+          {project.next_sync_at && (
+            <p className="flex items-center gap-1">
+              <ClockIcon className="size-3.5" />
+              {nextSyncLabel(project.next_sync_at)}
+            </p>
+          )}
+        </div>
         {canEdit && (
           <BranchSwitcher
             projectId={project.id}
@@ -100,6 +113,13 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
       </div>
     </Card>
   )
+}
+
+/** Text k příští automatické aktualizaci (ta probíhá na serveru podle plánu). */
+function nextSyncLabel(iso: string): string {
+  return new Date(iso).getTime() <= Date.now()
+    ? 'Automatická kontrola proběhne v nejbližších minutách'
+    : `Další automatická kontrola ${formatDateTime(iso)}`
 }
 
 function CommitLine({ project }: { project: ProjectDetail }) {

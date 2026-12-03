@@ -10,24 +10,39 @@ import { buttonClasses } from '../components/ui/buttonStyles'
 import { EmptyState } from '../components/ui/EmptyState'
 import { formErrorMessage } from '../features/auth/validation'
 import { ProjectCard, ProjectCardSkeletons } from '../features/projects/ProjectCard'
+import { QuotaMeter } from '../features/projects/QuotaMeter'
+import { useProjectQuota } from '../features/projects/useProjectQuota'
 import { useApiData } from '../hooks/useApiData'
 
 export function MyProjectsPage() {
   const load = useCallback((signal: AbortSignal) => listMyProjects(signal), [])
   const { data: projects, error, loading, reload } = useApiData(load)
+  const quota = useProjectQuota()
+  const full = quota !== null && quota.remaining === 0
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold">Moje projekty</h1>
-          {projects && projects.length > 0 && (
-            <p className="text-fg-subtle text-sm">Počet projektů: {projects.length}</p>
+          {quota ? (
+            <QuotaMeter quota={quota} />
+          ) : (
+            projects &&
+            projects.length > 0 && (
+              <p className="text-fg-subtle text-sm">Počet projektů: {projects.length}</p>
+            )
           )}
         </div>
-        <Link to="/projects/new" className={buttonClasses('primary')}>
-          + Přidat projekt
-        </Link>
+        {full ? (
+          <p className="text-fg-muted max-w-xs text-sm">
+            Máte maximum {quota.limit} projektů. Další přidáte po smazání některého z nich.
+          </p>
+        ) : (
+          <Link to="/projects/new" className={buttonClasses('primary')}>
+            + Přidat projekt
+          </Link>
+        )}
       </Reveal>
 
       {loading && <ProjectCardSkeletons />}
