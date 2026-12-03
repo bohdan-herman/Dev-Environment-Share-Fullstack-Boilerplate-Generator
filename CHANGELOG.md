@@ -39,8 +39,19 @@ Přehled změn podle výstupů projektu. Formát vychází z [Keep a Changelog](
   nadpis „psaný“ jako v editoru a část „Jak to funguje“ s animovanou ukázkou každého kroku;
   vše respektuje nastavení „Omezit pohyb“.
 
+### Doplnění výstupu 1 (3. 12. 2026)
+
+- Sledování commitu a větve projektu, výběr větve a aktualizace z GitHubu; automatická
+  aktualizace podle plánu na serveru (výchozí každých 6 hodin) s uložením chyby.
+- Detail projektu jako dashboard na jednu obrazovku; limit 20 projektů na účet.
+- Přihlášení a registrace přes GitHub a Google (OAuth 2.0 s PKCE), propojení účtů podle
+  ověřeného e-mailu.
+- Připojení GitHubu na stránce Můj účet: vlastní limit 5000 požadavků za hodinu (token
+  uložený zašifrovaný) a výběr z vlastních repozitářů při přidání projektu.
+- 3D scéna se bez grafické karty nahradí statickou náhradou (rychlé CI i slabší počítače).
+
 ### Kvalita
 
-- 348 testů backendu (pytest), 258 testů frontendu (Vitest), 3 end-to-end scénáře (Playwright).
+- 497 testů backendu (pytest), 301 testů frontendu (Vitest), 4 end-to-end scénáře (Playwright).
 - GitHub Actions: lint, typy, testy, migrace a end-to-end testy při každém pushi.
 - Skript s ukázkovými daty (`backend/scripts/seed.py`).
