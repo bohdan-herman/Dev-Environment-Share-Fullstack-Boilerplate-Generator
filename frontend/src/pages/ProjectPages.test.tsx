@@ -584,3 +584,77 @@ describe('ProjectDetailPage – automatická aktualizace', () => {
     )
   })
 })
+
+// --- Výběr z vlastních repozitářů ----------------------------------------------------
+
+describe('NewProjectPage – vlastní repozitáře z GitHubu', () => {
+  const STATUS = (connected: boolean) => ({
+    status: 200,
+    body: { connected, login: connected ? 'octocat' : null, connected_at: null, rate_limit: null },
+  })
+  const REPOS = {
+    status: 200,
+    body: [
+      {
+        full_name: 'octocat/todo-api',
+        html_url: 'https://github.com/octocat/todo-api',
+        description: 'REST API pro úkoly',
+        language: 'Python',
+        stars: 12,
+        updated_at: null,
+        fork: false,
+        already_added: false,
+      },
+      {
+        full_name: 'octocat/portfolio',
+        html_url: 'https://github.com/octocat/portfolio',
+        description: 'Osobní web',
+        language: 'TypeScript',
+        stars: 4,
+        updated_at: null,
+        fork: false,
+        already_added: true,
+      },
+    ],
+  }
+
+  it('bez připojení nabídne připojení GitHubu', async () => {
+    mockApi({ '/api/github/status': STATUS(false) })
+    renderRoute('/projects/new')
+
+    expect(await screen.findByRole('link', { name: 'Připojte GitHub' })).toHaveAttribute(
+      'href',
+      '/account',
+    )
+  })
+
+  it('s připojením vypíše repozitáře, jde v nich hledat a přidat je', async () => {
+    const created = makeProject({ id: 'novy', full_name: 'octocat/todo-api' })
+    const fetchMock = mockApi({
+      '/api/github/status': STATUS(true),
+      '/api/github/repos': REPOS,
+      'POST /api/projects': { status: 201, body: created },
+      '/api/projects/novy': { status: 200, body: created },
+    })
+    const user = userEvent.setup()
+    const { router } = renderRoute('/projects/new')
+
+    const picker = await screen.findByRole('region', { name: 'Vaše repozitáře na GitHubu' })
+    expect(await within(picker).findByText('octocat/todo-api')).toBeInTheDocument()
+    expect(within(picker).getByText('Přidáno')).toBeInTheDocument()
+
+    await user.type(within(picker).getByLabelText('Hledat ve vašich repozitářích'), 'web')
+    expect(within(picker).queryByText('octocat/todo-api')).not.toBeInTheDocument()
+    await user.clear(within(picker).getByLabelText('Hledat ve vašich repozitářích'))
+
+    await user.click(within(picker).getByRole('button', { name: 'Přidat octocat/todo-api' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/novy'))
+    const index = fetchMock.mock.calls.findIndex(
+      ([url, init]) => url === '/api/projects' && init?.method === 'POST',
+    )
+    expect(fetchCall(fetchMock, index).body).toEqual({
+      repo_url: 'https://github.com/octocat/todo-api',
+    })
+  })
+})

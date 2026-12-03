@@ -11,6 +11,7 @@ import { Card } from '../components/ui/Card'
 import { FormField } from '../components/ui/FormField'
 import { fieldErrorsFromApi, formErrorMessage } from '../features/auth/validation'
 import { validateRepoUrl } from '../features/projects/format'
+import { RepoPicker } from '../features/github/RepoPicker'
 import { useProjectQuota } from '../features/projects/useProjectQuota'
 import { useToast } from '../features/toast/useToast'
 
@@ -27,16 +28,20 @@ export function NewProjectPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setFormError(null)
-    setExistingProjectId(null)
-
     const validation = validateRepoUrl(repoUrl)
     setFieldError(validation)
     if (validation) return
+    await add(repoUrl.trim())
+  }
 
+  /** Přidá repozitář (z formuláře, nebo z výběru vlastních repozitářů). */
+  async function add(url: string) {
+    setFormError(null)
+    setExistingProjectId(null)
+    setRepoUrl(url)
     setSubmitting(true)
     try {
-      const project = await createProject(repoUrl.trim())
+      const project = await createProject(url)
       showToast(`Projekt ${project.full_name} byl přidán.`)
       navigate(`/projects/${project.id}`)
     } catch (error) {
@@ -111,6 +116,10 @@ export function NewProjectPage() {
               </Button>
             </form>
           </Card>
+        </Reveal>
+
+        <Reveal delay={0.16}>
+          <RepoPicker onPick={(url) => void add(url)} disabled={submitting || full} />
         </Reveal>
 
         <Reveal as="ul" delay={0.2} className="text-fg-subtle flex flex-col gap-1 text-sm">

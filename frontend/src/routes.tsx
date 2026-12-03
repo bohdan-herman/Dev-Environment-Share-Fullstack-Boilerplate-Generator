@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { RootLayout } from './layouts/RootLayout'
+import { AccountPage } from './pages/AccountPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MyProjectsPage } from './pages/MyProjectsPage'
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
           { path: '/projects', element: <MyProjectsPage /> },
           { path: '/projects/new', element: <NewProjectPage /> },
           { path: '/projects/:projectId', element: <ProjectDetailPage /> },
+          { path: '/account', element: <AccountPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

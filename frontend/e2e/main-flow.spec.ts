@@ -158,4 +158,21 @@ test('přihlášení přes GitHub založí účet a vrátí uživatele na jeho p
   await expect(page).toHaveURL('/projects')
   await expect(header(page).getByText('github-uzivatel')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Moje projekty' })).toBeVisible()
+
+  // Přihlášení přes GitHub zároveň připojilo GitHub – vlastní limit požadavků.
+  await header(page).getByRole('link', { name: 'github-uzivatel' }).click()
+  const github = page.getByRole('region', { name: 'GitHub' })
+  await expect(github).toContainText('@github-uzivatel')
+  await expect(github.getByRole('meter', { name: 'Váš limit požadavků na GitHub' })).toBeVisible()
+
+  // Projekt z vlastních repozitářů.
+  await header(page).getByRole('link', { name: 'Přidat projekt' }).click()
+  const picker = page.getByRole('region', { name: 'Vaše repozitáře na GitHubu' })
+  await picker.getByRole('button', { name: 'Přidat e2e-uzivatel/todo-api' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'e2e-uzivatel/todo-api' })).toBeVisible()
+
+  // Úklid, aby šel test spustit znovu.
+  await page.getByRole('button', { name: 'Smazat projekt' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat' }).click()
+  await expect(page).toHaveURL('/projects')
 })
