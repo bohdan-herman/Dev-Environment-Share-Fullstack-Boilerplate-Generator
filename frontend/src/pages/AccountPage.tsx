@@ -28,7 +28,7 @@ export function AccountPage() {
   }, [connected, navigate, showToast])
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:py-12">
       <Reveal>
         <h1 className="text-3xl font-bold">Můj účet</h1>
       </Reveal>

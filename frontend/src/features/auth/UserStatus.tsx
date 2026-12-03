@@ -9,11 +9,13 @@ import { useAuth } from './useAuth'
 interface UserStatusProps {
   /** Volá se po kliknutí na odkaz nebo odhlášení (např. zavře mobilní menu). */
   onAction?: () => void
+  /** Roztáhnout na celou šířku (mobilní menu): tlačítka se dělí o šířku rovným dílem. */
+  fullWidth?: boolean
   className?: string
 }
 
 /** Přihlášený uživatel s tlačítkem Odhlásit, nebo odkazy na přihlášení a registraci. */
-export function UserStatus({ onAction, className }: UserStatusProps) {
+export function UserStatus({ onAction, fullWidth = false, className }: UserStatusProps) {
   const { status, user, logout } = useAuth()
   const navigate = useNavigate()
   const { showToast } = useToast()
@@ -22,8 +24,10 @@ export function UserStatus({ onAction, className }: UserStatusProps) {
 
   if (status === 'authenticated' && user) {
     return (
-      <div className={cn('flex items-center gap-3 text-sm', className)}>
-        <span className="text-fg-muted">
+      <div
+        className={cn('flex items-center gap-3 text-sm', fullWidth && 'justify-between', className)}
+      >
+        <span className="text-fg-muted min-w-0 truncate">
           Přihlášen jako{' '}
           <Link
             to="/account"
@@ -54,10 +58,21 @@ export function UserStatus({ onAction, className }: UserStatusProps) {
 
   return (
     <div className={cn('flex items-center gap-2 text-sm', className)}>
-      <Link to="/login" onClick={onAction} className={buttonClasses('ghost', 'sm')}>
+      <Link
+        to="/login"
+        onClick={onAction}
+        className={cn(
+          buttonClasses(fullWidth ? 'secondary' : 'ghost', 'sm'),
+          fullWidth && 'flex-1',
+        )}
+      >
         Přihlásit se
       </Link>
-      <Link to="/register" onClick={onAction} className={buttonClasses('primary', 'sm')}>
+      <Link
+        to="/register"
+        onClick={onAction}
+        className={cn(buttonClasses('primary', 'sm'), fullWidth && 'flex-1')}
+      >
         Registrace
       </Link>
     </div>

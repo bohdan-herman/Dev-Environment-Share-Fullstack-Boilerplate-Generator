@@ -75,13 +75,13 @@ function StatTile({
   value: string
 }) {
   return (
-    <div className="border-border bg-surface-raised/80 flex items-center gap-3 rounded-xl border px-4 py-3 backdrop-blur-sm">
-      <span className="bg-primary/10 text-link grid size-10 shrink-0 place-items-center rounded-lg">
+    <div className="border-border bg-surface-raised/80 flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 backdrop-blur-sm sm:px-4">
+      <span className="bg-primary/10 text-link grid size-9 shrink-0 place-items-center rounded-lg sm:size-10">
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <dt className="text-fg-subtle text-xs">{label}</dt>
-        <dd className="truncate text-lg font-semibold" title={value}>
+        <dt className="text-fg-subtle truncate text-xs">{label}</dt>
+        <dd className="truncate text-base font-semibold sm:text-lg" title={value}>
           {value}
         </dd>
       </div>
@@ -169,7 +169,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-bold break-all">{project.full_name}</h1>
+                <h1 className="text-xl font-bold break-all sm:text-2xl">{project.full_name}</h1>
                 <StatusBadge status={project.status} />
               </div>
               <p className="text-fg-muted line-clamp-1 text-sm" title={project.description ?? ''}>
@@ -205,7 +205,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
 
       <Reveal delay={0.05}>
         <section aria-label="Údaje o repozitáři">
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
             <StatTile
               icon={CodeIcon}
               label="Jazyk"
@@ -218,9 +218,10 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
         </section>
       </Reveal>
 
-      {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř. */}
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
-        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
+      {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř.
+          Na tabletu stojí verze kódu a klíčové soubory vedle sebe, struktura pod nimi. */}
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+        <div className="grid min-h-0 min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-5 lg:flex lg:flex-col">
           {/* Nad ostatními panely – seznam větví z karty se překrývá přes panel pod ní. */}
           <Reveal delay={0.1} className="relative z-20">
             <CodeVersion project={project} canEdit={isOwner} onUpdated={setProject} />
@@ -237,7 +238,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
           </Reveal>
         </div>
 
-        <Reveal delay={0.2} className="flex min-h-0 flex-col lg:col-span-7">
+        <Reveal delay={0.2} className="flex min-h-0 min-w-0 flex-col lg:col-span-7">
           <Panel
             title="Struktura"
             icon={TreeIcon}

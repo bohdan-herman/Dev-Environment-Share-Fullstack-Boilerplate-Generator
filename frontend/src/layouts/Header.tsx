@@ -15,10 +15,21 @@ const NAV_LINKS = [
   { to: '/projects/new', label: 'Přidat projekt', end: true },
 ]
 
+/** V mobilním menu je navíc odkaz na účet (na širší obrazovce vede na účet jméno uživatele). */
+const MOBILE_LINKS = [...NAV_LINKS, { to: '/account', label: 'Můj účet', end: true }]
+
 function navLinkClass({ isActive }: { isActive: boolean }) {
   return cn(
     'relative isolate rounded-lg px-3 py-2 text-sm font-medium transition-colors',
     isActive ? 'text-fg' : 'text-fg-muted hover:text-fg',
+  )
+}
+
+/** Položka mobilního menu – dost velká na pohodlné klepnutí prstem. */
+function mobileLinkClass({ isActive }: { isActive: boolean }) {
+  return cn(
+    'flex items-center rounded-xl px-3 py-3 text-base font-medium transition-colors',
+    isActive ? 'bg-surface text-fg' : 'text-fg-muted hover:bg-surface hover:text-fg',
   )
 }
 
@@ -48,9 +59,11 @@ export function Header() {
       // poloprůhledný podklad s rozostřením, aby obsah pod ní nerušil.
       className={cn(
         'sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-300',
-        scrolled || menuOpen
-          ? 'border-border/60 bg-bg/70 backdrop-blur-xl'
-          : 'border-transparent bg-transparent',
+        menuOpen
+          ? 'border-border/60 bg-bg/95 backdrop-blur-xl'
+          : scrolled
+            ? 'border-border/60 bg-bg/70 backdrop-blur-xl'
+            : 'border-transparent bg-transparent',
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
@@ -105,15 +118,15 @@ export function Header() {
             transition={{ duration: 0.25 }}
             className="border-border overflow-hidden border-t md:hidden"
           >
-            <div className="px-4 py-3">
+            <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
               {links.length > 0 && (
-                <nav aria-label="Mobilní navigace" className="flex flex-col gap-1 pb-3">
-                  {links.map((link) => (
+                <nav aria-label="Mobilní navigace" className="flex flex-col gap-1">
+                  {MOBILE_LINKS.map((link) => (
                     <NavLink
                       key={link.to}
                       to={link.to}
                       end={link.end}
-                      className={navLinkClass}
+                      className={mobileLinkClass}
                       onClick={closeMenu}
                     >
                       {link.label}
@@ -121,7 +134,11 @@ export function Header() {
                   ))}
                 </nav>
               )}
-              <UserStatus onAction={closeMenu} className="flex-wrap" />
+              <UserStatus
+                onAction={closeMenu}
+                fullWidth
+                className={cn(links.length > 0 && 'border-border border-t pt-3')}
+              />
             </div>
           </motion.div>
         )}

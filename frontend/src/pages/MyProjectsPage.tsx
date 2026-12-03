@@ -21,7 +21,7 @@ export function MyProjectsPage() {
   const full = quota !== null && quota.remaining === 0
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12">
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:gap-8 sm:py-12">
       <Reveal className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-bold">Moje projekty</h1>
@@ -74,7 +74,7 @@ export function MyProjectsPage() {
         <Stagger
           as="ul"
           aria-label="Seznam projektů"
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           {projects.map((project) => (
             <ProjectCard key={project.id} project={project} />

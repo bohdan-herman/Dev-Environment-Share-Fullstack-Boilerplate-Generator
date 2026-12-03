@@ -67,20 +67,23 @@ function Hero() {
   return (
     <section className="relative isolate -mt-16 overflow-hidden pt-16">
       <Backdrop />
-      <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 pt-14 pb-10 lg:grid-cols-[1.05fr_1fr] lg:pt-20 lg:pb-16">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-4 px-4 pt-10 pb-6 sm:gap-8 sm:pt-14 sm:pb-10 lg:grid-cols-[1.05fr_1fr] lg:pt-20 lg:pb-16">
         <div
           data-flow-stop="left"
           className="flex flex-col items-center gap-6 text-center lg:items-start lg:text-left"
         >
           <TypewriterHeading
             lines={HEADLINE}
-            className="max-w-2xl text-4xl leading-[1.05] font-bold sm:text-5xl lg:text-6xl"
+            className="max-w-2xl text-[2rem] leading-[1.05] font-bold min-[400px]:text-4xl sm:text-5xl lg:text-6xl"
           />
           <Reveal as="p" delay={0.16} className="text-fg-muted max-w-xl text-lg">
             Vložte odkaz na repozitář a připravíme vše potřebné ke spuštění. Ověřená vývojová
             prostředí sdílíte s ostatními vývojáři na jednom místě.
           </Reveal>
-          <Reveal delay={0.24} className="flex flex-wrap justify-center gap-3 lg:justify-start">
+          <Reveal
+            delay={0.24}
+            className="flex w-full flex-col gap-3 min-[420px]:w-auto min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:justify-center lg:justify-start"
+          >
             <HeroActions />
           </Reveal>
         </div>
@@ -90,7 +93,7 @@ function Hero() {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 1.1, delay: 0.15, ease: EASE_OUT }}
         >
-          <Scene3D className="h-[340px] sm:h-[420px] lg:h-[520px]" />
+          <Scene3D className="h-[280px] sm:h-[380px] lg:h-[520px]" />
         </motion.div>
       </div>
     </section>
@@ -129,7 +132,7 @@ function TerminalPreview() {
 
 function PreviewSection() {
   return (
-    <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 lg:grid-cols-2">
+    <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-12 sm:py-16 md:grid-cols-2 lg:gap-10">
       <Reveal inView className="flex flex-col gap-4">
         <p className="text-link text-sm font-semibold tracking-wide uppercase">
           Od odkazu k přehledu
