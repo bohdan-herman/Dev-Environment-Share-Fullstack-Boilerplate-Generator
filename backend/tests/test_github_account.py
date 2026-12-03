@@ -453,3 +453,89 @@ def test_fake_login_mode_cannot_connect_real_github(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "github_fake_mode"
+
+
+# --- Častější automatická kontrola s připojeným GitHubem ----------------------------------
+
+
+def stale_project(db: Session, owner: User, name: str, minutes_ago: float) -> Project:
+    project = Project(
+        owner=owner,
+        repo_url=f"https://github.com/{owner.username}/{name}",
+        repo_owner=owner.username,
+        repo_name=name,
+        default_branch="main",
+        synced_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+    )
+    db.add(project)
+    db.commit()
+    return project
+
+
+def test_projects_of_connected_owner_are_checked_every_few_minutes(db_session: Session) -> None:
+    from app.modules.projects.auto_sync import stale_projects
+
+    connected = make_user(db_session, "jan")
+    connect_github(db_session, connected, github_identity())
+    plain = make_user(db_session, "eva")
+    fast = stale_project(db_session, connected, "rychly", minutes_ago=3)
+    slow = stale_project(db_session, plain, "pomaly", minutes_ago=3)
+    old = stale_project(db_session, plain, "stary", minutes_ago=7 * 60)
+    now = datetime.now(UTC)
+
+    selected = stale_projects(
+        db_session, now - timedelta(hours=6), 10, connected_older_than=now - timedelta(minutes=2)
+    )
+
+    assert old in selected
+    assert fast in selected
+    assert slow not in selected
+
+
+def test_next_check_depends_on_owner_connection(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.projects import schemas
+
+    monkeypatch.setattr(
+        schemas,
+        "get_settings",
+        lambda: Settings(
+            _env_file=None,
+            environment="development",
+            auto_sync_interval_minutes=360,
+            auto_sync_connected_interval_minutes=2,
+        ),
+    )
+    connected = make_user(db_session, "jan")
+    connect_github(db_session, connected, github_identity())
+    plain = make_user(db_session, "eva")
+    fast = stale_project(db_session, connected, "rychly", minutes_ago=0)
+    slow = stale_project(db_session, plain, "pomaly", minutes_ago=0)
+
+    def next_in_minutes(user: User, project: Project) -> float:
+        body = client.get(f"/api/projects/{project.id}", headers=auth(user)).json()
+        delta = datetime.fromisoformat(body["next_sync_at"]) - datetime.fromisoformat(
+            body["synced_at"]
+        )
+        assert "fast_sync" not in body
+        return delta.total_seconds() / 60
+
+    assert next_in_minutes(connected, fast) == 2
+    assert next_in_minutes(plain, slow) == 360
+
+
+@pytest.mark.parametrize(
+    ("interval", "connected", "expected"),
+    [(360, 2, 60), (360, 1, 30), (360, 30, 300), (5, 60, 150), (720, 720, 300)],
+)
+def test_scheduler_wakes_up_often_enough(interval: int, connected: int, expected: int) -> None:
+    from app.modules.projects.auto_sync import wake_up_seconds
+
+    settings = Settings(
+        _env_file=None,
+        auto_sync_interval_minutes=interval,
+        auto_sync_connected_interval_minutes=connected,
+    )
+
+    assert wake_up_seconds(settings) == expected

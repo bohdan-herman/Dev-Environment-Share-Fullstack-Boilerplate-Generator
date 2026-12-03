@@ -149,6 +149,7 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `MAX_PROJECTS_PER_USER` | `20` | kolik projektů smí mít jeden uživatel |
 | `AUTO_SYNC_ENABLED` | `true` | automatická aktualizace projektů z GitHubu (v testech vždy vypnutá) |
 | `AUTO_SYNC_INTERVAL_MINUTES` | `360` | po kolika minutách se projekt znovu načte |
+| `AUTO_SYNC_CONNECTED_INTERVAL_MINUTES` | `2` | totéž pro projekty autorů s připojeným GitHubem (jejich vlastní limit) |
 | `AUTO_SYNC_BATCH_SIZE` | `25` | nejvýše tolik projektů v jednom kole plánovače |
 
 ## Přihlášení přes GitHub a Google

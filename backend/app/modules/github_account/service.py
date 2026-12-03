@@ -56,5 +56,11 @@ def github_client_for(db: Session, user_id: uuid.UUID | None) -> Iterator[GitHub
         yield GitHubClient(http)
 
 
+def has_github_token(db: Session, user_id: uuid.UUID) -> bool:
+    """Má uživatel připojený GitHub? (Bez rozšifrování tokenu – jen pro rozhodování.)"""
+    account = github_account(db, user_id)
+    return account is not None and account.access_token_encrypted is not None
+
+
 def is_connected(db: Session, user: User) -> bool:
     return github_token(db, user.id) is not None

@@ -16,11 +16,12 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, and_, exists, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.modules.oauth.models import OAuthAccount
 from app.modules.projects.github_client import (
     GitHubClient,
     GitHubRateLimitError,
@@ -34,7 +35,7 @@ logger = logging.getLogger("app.projects.auto_sync")
 
 # Číslo zámku v PostgreSQL (libovolné, ale v aplikaci jedinečné).
 LOCK_ID = 73_400_31
-# Jak často se plánovač probouzí (nejvýše) – kratší interval aktualizace se použije přímo.
+# Plánovač se probouzí nejvýše po 10 minutách (u krátkých intervalů častěji).
 WAKE_UP_SECONDS = 10 * 60
 # Prodleva po startu serveru, než proběhne první kolo.
 FIRST_RUN_DELAY_SECONDS = 60
@@ -51,14 +52,41 @@ class AutoSyncReport:
     interrupted: bool = False
 
 
-def stale_projects(db: Session, older_than: datetime, limit: int) -> list[Project]:
-    """Projekty, které se naposledy načetly před `older_than` – nejstarší první."""
+def wake_up_seconds(settings: Settings) -> int:
+    """Jak často se plánovač probouzí: polovina nejkratšího intervalu, nejvýše 10 minut."""
+    shortest = min(
+        settings.auto_sync_interval_minutes,
+        settings.auto_sync_connected_interval_minutes,
+        WAKE_UP_SECONDS // 60,
+    )
+    return max(30, shortest * 60 // 2)
+
+
+# Autor projektu má připojený GitHub (uložený token).
+OWNER_HAS_GITHUB = exists().where(
+    OAuthAccount.user_id == Project.owner_id,
+    OAuthAccount.provider == "github",
+    OAuthAccount.access_token_encrypted.is_not(None),
+)
+
+
+def stale_projects(
+    db: Session,
+    older_than: datetime,
+    limit: int,
+    connected_older_than: datetime | None = None,
+) -> list[Project]:
+    """Projekty k aktualizaci – nejstarší první.
+
+    Obecně ty, které se naposledy načetly před `older_than`; projekty autorů s připojeným
+    GitHubem už před `connected_older_than` (kratší interval).
+    """
+    condition = Project.synced_at < older_than
+    if connected_older_than is not None:
+        condition = or_(condition, and_(OWNER_HAS_GITHUB, Project.synced_at < connected_older_than))
     return list(
         db.scalars(
-            select(Project)
-            .where(Project.synced_at < older_than)
-            .order_by(Project.synced_at, Project.id)
-            .limit(limit)
+            select(Project).where(condition).order_by(Project.synced_at, Project.id).limit(limit)
         )
     )
 
@@ -73,6 +101,7 @@ def sync_stale_projects(
     interval: timedelta,
     batch_size: int,
     now: datetime | None = None,
+    connected_interval: timedelta | None = None,
 ) -> AutoSyncReport:
     """Jedno kolo automatické aktualizace.
 
@@ -82,7 +111,8 @@ def sync_stale_projects(
     client_for: ClientFor = github if callable(github) else (lambda _: nullcontext(github))
     now = now or datetime.now(UTC)
     report = AutoSyncReport()
-    for project in stale_projects(db, now - interval, batch_size):
+    connected_older_than = now - connected_interval if connected_interval else None
+    for project in stale_projects(db, now - interval, batch_size, connected_older_than):
         project_id, owner_id, name = project.id, project.owner_id, project.full_name
         try:
             with client_for(project) as client:
@@ -146,6 +176,9 @@ def run_auto_sync_once(
                     github if github is not None else owner_client,
                     interval=timedelta(minutes=settings.auto_sync_interval_minutes),
                     batch_size=settings.auto_sync_batch_size,
+                    connected_interval=timedelta(
+                        minutes=settings.auto_sync_connected_interval_minutes
+                    ),
                 )
         finally:
             lock_connection.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": LOCK_ID})
@@ -154,7 +187,7 @@ def run_auto_sync_once(
 
 async def auto_sync_loop(settings: Settings, engine: Engine) -> None:
     """Nekonečná smyčka plánovače (spouští se při startu aplikace)."""
-    wake_up = min(settings.auto_sync_interval_minutes * 60, WAKE_UP_SECONDS)
+    wake_up = wake_up_seconds(settings)
     await asyncio.sleep(FIRST_RUN_DELAY_SECONDS)
     while True:
         try:

@@ -31,6 +31,7 @@ import { formatDate, formatNumber, formatSize, licenseLabel } from '../features/
 import { StatusBadge } from '../features/projects/ProjectCard'
 import { useToast } from '../features/toast/useToast'
 import { useApiData } from '../hooks/useApiData'
+import { usePolling } from '../hooks/usePolling'
 
 const SKIPPED_LABELS: Record<NonNullable<KeyFileInfo['skipped']>, string> = {
   too_large: 'příliš velký',
@@ -120,6 +121,17 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
   const { user } = useAuth()
   // Po aktualizaci z GitHubu se zobrazí nová data bez dalšího načítání stránky.
   const [project, setProject] = useState(loaded)
+
+  // Server projekt automaticky aktualizuje (s připojeným GitHubem každé 2 minuty) –
+  // stránka si nová data jednou za minutu načte sama, nový commit se ukáže bez obnovení.
+  const refresh = useCallback(() => {
+    getProject(project.id)
+      .then(setProject)
+      .catch(() => {
+        // Výpadek sítě nevadí – zkusí se to při dalším tiknutí.
+      })
+  }, [project.id])
+  usePolling(refresh, 60_000, project.next_sync_at !== null)
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [confirmOpen, setConfirmOpen] = useState(false)

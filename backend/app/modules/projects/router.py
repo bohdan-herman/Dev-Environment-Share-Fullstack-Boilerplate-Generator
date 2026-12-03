@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.github_account.dependencies import UserGitHub
+from app.modules.github_account.service import has_github_token
 from app.modules.projects import service
+from app.modules.projects.models import Project
 from app.modules.projects.schemas import (
     BranchOut,
     ProjectCreate,
@@ -27,6 +29,11 @@ Db = Annotated[Session, Depends(get_db)]
 GitHub = UserGitHub
 
 AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není přihlášen."}}
+
+
+def detail(db: Session, project: Project) -> ProjectDetail:
+    """Detail projektu; s připojeným GitHubem autora se kontroluje častěji."""
+    return ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
 
 
 @router.post(
@@ -50,7 +57,7 @@ def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHu
     rozpracovaný (draft).
     """
     project = service.create_project(db, github, user, data.repo_url, data.branch)
-    return ProjectDetail.from_project(project)
+    return detail(db, project)
 
 
 @router.get("/mine", responses=AUTH_RESPONSES)
@@ -71,7 +78,7 @@ def get_quota(user: CurrentUser, db: Db) -> ProjectQuotaOut:
 )
 def get_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectDetail:
     """Detail projektu – vlastního, nebo zveřejněného."""
-    return ProjectDetail.from_project(service.get_visible_project(db, project_id, user))
+    return detail(db, service.get_visible_project(db, project_id, user))
 
 
 GITHUB_RESPONSES: dict[int | str, dict] = {
@@ -119,7 +126,7 @@ def sync_project(
     """
     branch = data.branch if data else None
     project, changed = service.sync_project(db, github, project_id, user, branch)
-    return ProjectSyncResult(project=ProjectDetail.from_project(project), changed=changed)
+    return ProjectSyncResult(project=detail(db, project), changed=changed)
 
 
 @router.delete(

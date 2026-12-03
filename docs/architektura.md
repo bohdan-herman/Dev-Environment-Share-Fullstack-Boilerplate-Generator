@@ -189,6 +189,10 @@ která se každých nejvýše 10 minut probudí a znovu načte projekty, které 
 než `AUTO_SYNC_INTERVAL_MINUTES` (výchozí 6 hodin) – nejstarší první, nejvýše
 `AUTO_SYNC_BATCH_SIZE` najednou. Zátěž se tak rozloží v čase.
 
+- Projekty autorů s **připojeným GitHubem** se kontrolují každé
+  `AUTO_SYNC_CONNECTED_INTERVAL_MINUTES` (výchozí 2 minuty) – požadavky jdou z jejich vlastního
+  limitu 5000/h (kontrola = 2 požadavky; 20 projektů ≈ 1200 požadavků za hodinu). Plánovač se pak
+  probouzí každou minutu a detail projektu si nová data načítá sám (jednou za minutu).
 - Běží-li víc procesů backendu, kolo provede jen jeden (zámek `pg_try_advisory_lock`).
 - Omezí-li GitHub požadavky nebo je nedostupný, kolo skončí a zbytek počká na další.
 - Zmizí-li repozitář nebo větev, uloží se chyba do `sync_error` (zobrazí se na detailu projektu)

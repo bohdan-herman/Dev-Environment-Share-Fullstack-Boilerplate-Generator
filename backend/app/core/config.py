@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # se zpracuje nejvýše auto_sync_batch_size projektů (šetří limit požadavků na GitHub).
     auto_sync_enabled: bool = True
     auto_sync_interval_minutes: int = Field(default=360, ge=5, le=7 * 24 * 60)
+    # Projekty autorů s připojeným GitHubem se kontrolují častěji – jdou z jejich vlastního
+    # limitu 5000 požadavků za hodinu (kontrola = 2 požadavky, 20 projektů po 2 min ≈ 1200/h).
+    auto_sync_connected_interval_minutes: int = Field(default=2, ge=1, le=24 * 60)
     auto_sync_batch_size: int = Field(default=25, ge=1, le=500)
 
     @property

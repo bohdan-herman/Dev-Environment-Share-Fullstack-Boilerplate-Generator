@@ -107,6 +107,9 @@ class ProjectDetail(ProjectSummary):
         """Odkaz na commit na GitHubu."""
         return f"{self.repo_url}/commit/{self.commit_sha}" if self.commit_sha else None
 
+    # Autor má připojený GitHub – projekt se kontroluje častěji (do odpovědi se nepíše).
+    fast_sync: bool = Field(default=False, exclude=True)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def next_sync_at(self) -> datetime | None:
@@ -114,11 +117,18 @@ class ProjectDetail(ProjectSummary):
         settings = get_settings()
         if not settings.auto_sync_active:
             return None
-        return self.synced_at + timedelta(minutes=settings.auto_sync_interval_minutes)
+        minutes = (
+            settings.auto_sync_connected_interval_minutes
+            if self.fast_sync
+            else settings.auto_sync_interval_minutes
+        )
+        return self.synced_at + timedelta(minutes=minutes)
 
     @classmethod
-    def from_project(cls, project: Any) -> "ProjectDetail":
-        return cls.model_validate(project)
+    def from_project(cls, project: Any, *, fast_sync: bool = False) -> "ProjectDetail":
+        detail = cls.model_validate(project)
+        detail.fast_sync = fast_sync
+        return detail
 
 
 class BranchOut(BaseModel):
