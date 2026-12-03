@@ -11,6 +11,7 @@ u každé je uvedeno, ve kterém výstupu vzniká.
 ```mermaid
 erDiagram
     users ||--o{ refresh_tokens : "má"
+    users ||--o{ oauth_accounts : "přihlašuje se přes"
     users ||--o{ projects : "přidává"
     users ||--o{ analyses : "spouští"
     users ||--o{ ratings : "hodnotí"
@@ -26,10 +27,23 @@ erDiagram
         uuid id PK
         varchar email UK "unikátní bez ohledu na velikost písmen"
         varchar username UK "unikátní bez ohledu na velikost písmen"
-        varchar password_hash "pouze hash, nikdy heslo"
+        varchar password_hash "pouze hash; null = jen GitHub/Google"
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
+    }
+    oauth_accounts {
+        uuid id PK
+        uuid user_id FK
+        varchar provider "github / google"
+        varchar provider_user_id "UK spolu s provider"
+        varchar email
+        varchar login
+        timestamptz last_login_at
+        text access_token_encrypted "token GitHubu (zašifrovaný)"
+        varchar token_scope
+        timestamptz token_updated_at
+        timestamptz created_at
     }
     refresh_tokens {
         uuid id PK
@@ -46,6 +60,13 @@ erDiagram
         varchar repo_owner
         varchar repo_name
         varchar default_branch
+        varchar branch "sledovaná větev"
+        varchar commit_sha "commit načtené struktury"
+        varchar commit_message
+        varchar commit_author
+        timestamptz commit_date
+        timestamptz synced_at "poslední načtení z GitHubu"
+        varchar sync_error "chyba automatické aktualizace"
         text description
         varchar primary_language
         varchar license_spdx "např. MIT, null = neuvedena"
@@ -121,7 +142,7 @@ erDiagram
 | `id` | `uuid` | PK | identifikátor uživatele |
 | `email` | `varchar(255)` | NOT NULL, unikátní index na `lower(email)` | přihlašovací e-mail |
 | `username` | `varchar(50)` | NOT NULL, unikátní index na `lower(username)` | veřejné jméno |
-| `password_hash` | `varchar(255)` | NOT NULL | hash hesla (bcrypt) |
+| `password_hash` | `varchar(255)` | | hash hesla (bcrypt); `NULL` = účet jen přes GitHub/Google |
 | `is_active` | `boolean` | NOT NULL, výchozí `true` | zablokovaný účet se nemůže přihlásit |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas registrace |
 | `updated_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas poslední změny |
@@ -135,7 +156,14 @@ erDiagram
 | `repo_url` | `varchar(500)` | NOT NULL | kanonický odkaz `https://github.com/vlastnik/repozitar` |
 | `repo_owner` | `varchar(100)` | NOT NULL | vlastník repozitáře na GitHubu |
 | `repo_name` | `varchar(100)` | NOT NULL | název repozitáře |
-| `default_branch` | `varchar(255)` | NOT NULL | výchozí větev, ze které se načetla struktura |
+| `default_branch` | `varchar(255)` | NOT NULL | výchozí větev repozitáře na GitHubu |
+| `branch` | `varchar(255)` | NOT NULL, výchozí = `default_branch` | větev, kterou projekt sleduje |
+| `commit_sha` | `varchar(40)` | | commit, ze kterého je načtená struktura; `NULL` = prázdný repozitář nebo zatím neznámý |
+| `commit_message` | `varchar(500)` | | první řádek zprávy commitu |
+| `commit_author` | `varchar(255)` | | autor commitu |
+| `commit_date` | `timestamptz` | | datum commitu |
+| `synced_at` | `timestamptz` | NOT NULL, výchozí `now()` | kdy se projekt naposledy načetl z GitHubu |
+| `sync_error` | `varchar(255)` | | proč selhala poslední automatická aktualizace; `NULL` = v pořádku |
 | `description` | `text` | | popis z GitHubu |
 | `primary_language` | `varchar(100)` | | hlavní jazyk podle GitHubu |
 | `license_spdx` | `varchar(100)` | | licence (např. `MIT`), `NULL` = neuvedena |
@@ -156,6 +184,27 @@ Tvar položek v `file_tree` a `key_files`:
 {"path": "backend/Dockerfile", "type": "file", "size": 1771}
 {"path": "README.md", "size": 3193, "content": "# …", "truncated": false, "skipped": null}
 ```
+
+### `oauth_accounts`
+
+Propojení uživatele s účtem na GitHubu nebo Googlu. Jeden uživatel může mít oba.
+
+| Sloupec | Typ | Omezení | Popis |
+|---|---|---|---|
+| `id` | `uuid` | PK | identifikátor |
+| `user_id` | `uuid` | NOT NULL, FK → `users.id`, `ON DELETE CASCADE`, index | uživatel |
+| `provider` | `varchar(20)` | NOT NULL, `CHECK IN ('github', 'google')` | poskytovatel |
+| `provider_user_id` | `varchar(255)` | NOT NULL | stálé ID účtu u poskytovatele |
+| `email` | `varchar(255)` | | ověřený e-mail u poskytovatele (při posledním přihlášení) |
+| `login` | `varchar(255)` | | přezdívka u poskytovatele |
+| `last_login_at` | `timestamptz` | | poslední přihlášení tímto účtem |
+| `access_token_encrypted` | `text` | | přístupový token připojeného GitHubu, zašifrovaný (Fernet); `NULL` = nepřipojeno |
+| `token_scope` | `varchar(255)` | | oprávnění tokenu (`read:user,user:email`) |
+| `token_updated_at` | `timestamptz` | | kdy byl GitHub připojen |
+| `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas propojení |
+
+Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes OAuth nemá heslo
+(`users.password_hash` je `NULL`) a heslem se přihlásit nemůže.
 
 ### `refresh_tokens`
 
@@ -186,6 +235,16 @@ Tvar položek v `file_tree` a `key_files`:
   se porovná s limitem podle předplatného (5 zdarma, 25 s předplatným).
 
 ## 5. Migrace
+
+| Migrace | Obsah |
+|---|---|
+| `0001` | uživatelé a projekty (základ) |
+| `0002` | refresh tokeny |
+| `0003` | metadata projektu, struktura a klíčové soubory, stav |
+| `0004` | sledovaná větev a commit projektu, čas poslední aktualizace |
+| `0005` | chyba poslední automatické aktualizace |
+| `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
+| `0007` | připojený GitHub: zašifrovaný token u propojeného účtu |
 
 ```bash
 cd backend

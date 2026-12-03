@@ -21,6 +21,48 @@ export function formatDate(iso: string): string {
   })
 }
 
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('cs-CZ', {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+const relativeFormat = new Intl.RelativeTimeFormat('cs', { numeric: 'auto' })
+
+const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 365 * 24 * 3600],
+  ['month', 30 * 24 * 3600],
+  ['week', 7 * 24 * 3600],
+  ['day', 24 * 3600],
+  ['hour', 3600],
+  ['minute', 60],
+]
+
+/** Relativní čas: „před 5 minutami“, „za 6 hodin“, „včera“. */
+export function formatRelative(iso: string, now: number = Date.now()): string {
+  const seconds = (new Date(iso).getTime() - now) / 1000
+  for (const [unit, size] of RELATIVE_UNITS) {
+    if (Math.abs(seconds) >= size) return relativeFormat.format(Math.round(seconds / size), unit)
+  }
+  return seconds <= 0 ? 'právě teď' : 'za chvíli'
+}
+
+/** Iniciály jména (pro avatar autora commitu): „Denis Řezníček“ → „DŘ“. */
+export function initials(name: string | null): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
+}
+
+/** Zkrácené SHA commitu, jak ho ukazuje GitHub (7 znaků). */
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7)
+}
+
 export function licenseLabel(spdx: string | null): string {
   return spdx ?? 'licence neuvedena'
 }

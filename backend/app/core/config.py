@@ -58,6 +58,41 @@ class Settings(BaseSettings):
     # Falešný GitHub pro end-to-end testy (app/modules/projects/github_fake.py).
     github_fake: bool = False
 
+    # Přihlášení přes OAuth (GitHub, Google). Poskytovatel je dostupný, jen když má nastavené
+    # client ID i secret (vytvoří se v nastavení GitHubu / Google Cloud).
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: str | None = None
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    # Adresa, na které prohlížeč dosáhne na API – z ní se skládá callback pro GitHub/Google
+    # (lokálně přes proxy frontendu: http://localhost:5173/api/auth/oauth/github/callback).
+    oauth_redirect_base_url: str = "http://localhost:5173"
+    # Adresa frontendu, kam se uživatel po přihlášení vrátí.
+    frontend_url: str = "http://localhost:5173"
+    # Falešní poskytovatelé pro end-to-end testy a ukázky bez klíčů (v produkci zakázáno).
+    oauth_fake: bool = False
+    # Klíč pro šifrování tokenů v databázi (Fernet); prázdný = odvodí se z JWT_SECRET_KEY.
+    # Vygeneruje se v Pythonu: cryptography.fernet.Fernet.generate_key().decode()
+    token_encryption_key: str | None = None
+
+    # Kolik projektů smí mít jeden uživatel.
+    max_projects_per_user: int = Field(default=20, ge=1, le=1000)
+
+    # Automatická aktualizace projektů z GitHubu – plánovač běží v procesu backendu.
+    # Projekt se znovu načte, když od poslední aktualizace uplynul interval; v jednom kole
+    # se zpracuje nejvýše auto_sync_batch_size projektů (šetří limit požadavků na GitHub).
+    auto_sync_enabled: bool = True
+    auto_sync_interval_minutes: int = Field(default=360, ge=5, le=7 * 24 * 60)
+    # Projekty autorů s připojeným GitHubem se kontrolují častěji – jdou z jejich vlastního
+    # limitu 5000 požadavků za hodinu (kontrola = 2 požadavky, 20 projektů po 2 min ≈ 1200/h).
+    auto_sync_connected_interval_minutes: int = Field(default=2, ge=1, le=24 * 60)
+    auto_sync_batch_size: int = Field(default=25, ge=1, le=500)
+
+    @property
+    def auto_sync_active(self) -> bool:
+        """Plánovač běží? V testech nikdy (nesmí sahat na GitHub ani na data testů)."""
+        return self.auto_sync_enabled and self.environment != "test"
+
     @model_validator(mode="after")
     def check_production_security(self) -> Self:
         """Kontrola bezpečnostního nastavení (tajný klíč, cookie)."""
@@ -69,6 +104,8 @@ class Settings(BaseSettings):
             raise ValueError("V produkci musí být REFRESH_COOKIE_SECURE=true.")
         if self.environment == "production" and self.github_fake:
             raise ValueError("V produkci nesmí být zapnuté GITHUB_FAKE.")
+        if self.environment == "production" and self.oauth_fake:
+            raise ValueError("V produkci nesmí být zapnuté OAUTH_FAKE.")
         if self.refresh_cookie_samesite == "none" and not self.refresh_cookie_secure:
             raise ValueError("REFRESH_COOKIE_SAMESITE=none vyžaduje REFRESH_COOKIE_SECURE=true.")
         return self

@@ -71,6 +71,10 @@ def authenticate(db: Session, data: LoginRequest) -> User:
     if user is None:
         verify_password(data.password, _DUMMY_HASH)
         raise invalid_credentials()
+    if user.password_hash is None:
+        # Účet bez hesla (vytvořený přes GitHub/Google) – heslem se přihlásit nelze.
+        verify_password(data.password, _DUMMY_HASH)
+        raise invalid_credentials()
     if not verify_password(data.password, user.password_hash):
         raise invalid_credentials()
     if not user.is_active:

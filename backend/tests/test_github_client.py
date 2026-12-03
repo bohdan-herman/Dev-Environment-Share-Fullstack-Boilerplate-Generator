@@ -1,6 +1,7 @@
 """Testy klienta GitHub API. GitHub je mockovaný (respx) – testy nejdou do sítě."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -8,6 +9,9 @@ import respx
 
 from app.core.config import get_settings
 from app.modules.projects.github_client import (
+    BranchInfo,
+    BranchNotFoundError,
+    CommitInfo,
     GitHubClient,
     GitHubRateLimitError,
     GitHubUnavailableError,
@@ -282,3 +286,130 @@ def test_unexpected_response(
 
     with pytest.raises(GitHubUnavailableError):
         github.get_repository(REF)
+
+
+# --- Commit a větve --------------------------------------------------------------
+
+SHA = "3f2a9c1e7b4d5a6f8e9d0c1b2a3f4e5d6c7b8a90"
+
+
+def commit_json(**commit_overrides) -> dict:
+    """Zkrácená odpověď GitHubu na GET /repos/{owner}/{repo}/commits/{ref}."""
+    commit = {
+        "message": "Oprava chyby v routeru\n\nPodrobný popis změny.",
+        "author": {"name": "Sebastián Ramírez", "date": "2026-11-30T18:45:12Z"},
+    }
+    commit.update(commit_overrides)
+    return {"sha": SHA, "commit": commit}
+
+
+def test_returns_last_commit_of_branch(api: respx.MockRouter, github: GitHubClient) -> None:
+    api.get(f"{REPO_PATH}/commits/master").respond(200, json=commit_json())
+
+    commit = github.get_commit(REF, "master")
+
+    assert commit == CommitInfo(
+        sha=SHA,
+        message="Oprava chyby v routeru",
+        author="Sebastián Ramírez",
+        date=datetime(2026, 11, 30, 18, 45, 12, tzinfo=UTC),
+    )
+
+
+def test_commit_without_author_and_with_long_message(
+    api: respx.MockRouter, github: GitHubClient
+) -> None:
+    api.get(f"{REPO_PATH}/commits/master").respond(
+        200, json=commit_json(message="x" * 900, author=None)
+    )
+
+    commit = github.get_commit(REF, "master")
+
+    assert commit is not None
+    assert len(commit.message) == 500
+    assert commit.author is None
+    assert commit.date is None
+
+
+def test_commit_of_branch_with_slash_is_encoded(
+    api: respx.MockRouter, github: GitHubClient
+) -> None:
+    route = api.get(f"{REPO_PATH}/commits/release%2F1.0").respond(200, json=commit_json())
+
+    github.get_commit(REF, "release/1.0")
+
+    assert route.called
+
+
+def test_empty_repository_has_no_commit(api: respx.MockRouter, github: GitHubClient) -> None:
+    api.get(f"{REPO_PATH}/commits/main").respond(409, json={"message": "Git Repository is empty."})
+
+    assert github.get_commit(REF, "main") is None
+
+
+def test_unknown_branch(api: respx.MockRouter, github: GitHubClient) -> None:
+    api.get(f"{REPO_PATH}/commits/neni").respond(422, json={"message": "No commit found"})
+
+    with pytest.raises(BranchNotFoundError) as error:
+        github.get_commit(REF, "neni")
+
+    assert error.value.status_code == 404
+    assert error.value.code == "branch_not_found"
+
+
+def test_commit_of_unknown_repository(api: respx.MockRouter, github: GitHubClient) -> None:
+    api.get(f"{REPO_PATH}/commits/main").respond(404)
+
+    with pytest.raises(RepositoryNotFoundError):
+        github.get_commit(REF, "main")
+
+
+@pytest.mark.parametrize("body", [{"sha": SHA}, {"commit": {}}, ["seznam"]])
+def test_unexpected_commit_response(
+    api: respx.MockRouter, github: GitHubClient, body: object
+) -> None:
+    api.get(f"{REPO_PATH}/commits/main").respond(200, json=body)
+
+    with pytest.raises(GitHubUnavailableError):
+        github.get_commit(REF, "main")
+
+
+def test_returns_branches_sorted_by_name(api: respx.MockRouter, github: GitHubClient) -> None:
+    route = api.get(f"{REPO_PATH}/branches").respond(
+        200,
+        json=[
+            {"name": "master", "commit": {"sha": "m" * 40}},
+            {"name": "Docs", "commit": {"sha": "d" * 40}},
+            {"name": "beta", "commit": {"sha": "b" * 40}},
+        ],
+    )
+
+    branches = github.get_branches(REF)
+
+    assert [branch.name for branch in branches] == ["beta", "Docs", "master"]
+    assert branches[2] == BranchInfo(name="master", sha="m" * 40)
+    assert route.calls.last.request.url.params["per_page"] == "100"
+
+
+def test_empty_repository_has_no_branches(api: respx.MockRouter, github: GitHubClient) -> None:
+    api.get(f"{REPO_PATH}/branches").respond(200, json=[])
+
+    assert github.get_branches(REF) == []
+
+
+@pytest.mark.parametrize("body", [{"name": "main"}, [{"name": "main"}], [{"commit": {}}]])
+def test_unexpected_branches_response(
+    api: respx.MockRouter, github: GitHubClient, body: object
+) -> None:
+    api.get(f"{REPO_PATH}/branches").respond(200, json=body)
+
+    with pytest.raises(GitHubUnavailableError):
+        github.get_branches(REF)
+
+
+def test_tree_can_be_read_by_commit_sha(api: respx.MockRouter, github: GitHubClient) -> None:
+    route = api.get(f"{REPO_PATH}/git/trees/{SHA}").respond(200, json={"tree": []})
+
+    github.get_tree(REF, SHA)
+
+    assert route.called

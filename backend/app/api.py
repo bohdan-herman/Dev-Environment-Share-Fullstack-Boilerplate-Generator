@@ -3,15 +3,19 @@
 from fastapi import APIRouter
 
 from app.modules.auth.router import router as auth_router
+from app.modules.github_account.router import router as github_router
 from app.modules.health.router import router as health_router
+from app.modules.oauth.router import router as oauth_router
 from app.modules.projects.router import router as projects_router
 from app.modules.users.router import router as users_router
 
 MODULE_ROUTERS: list[APIRouter] = [
     health_router,
     auth_router,
+    oauth_router,
     users_router,
     projects_router,
+    github_router,
 ]
 
 

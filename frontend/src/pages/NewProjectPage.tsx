@@ -11,6 +11,8 @@ import { Card } from '../components/ui/Card'
 import { FormField } from '../components/ui/FormField'
 import { fieldErrorsFromApi, formErrorMessage } from '../features/auth/validation'
 import { validateRepoUrl } from '../features/projects/format'
+import { RepoPicker } from '../features/github/RepoPicker'
+import { useProjectQuota } from '../features/projects/useProjectQuota'
 import { useToast } from '../features/toast/useToast'
 
 export function NewProjectPage() {
@@ -21,19 +23,25 @@ export function NewProjectPage() {
   const [existingProjectId, setExistingProjectId] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const quota = useProjectQuota()
+  const full = quota !== null && quota.remaining === 0
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setFormError(null)
-    setExistingProjectId(null)
-
     const validation = validateRepoUrl(repoUrl)
     setFieldError(validation)
     if (validation) return
+    await add(repoUrl.trim())
+  }
 
+  /** Přidá repozitář (z formuláře, nebo z výběru vlastních repozitářů). */
+  async function add(url: string) {
+    setFormError(null)
+    setExistingProjectId(null)
+    setRepoUrl(url)
     setSubmitting(true)
     try {
-      const project = await createProject(repoUrl.trim())
+      const project = await createProject(url)
       showToast(`Projekt ${project.full_name} byl přidán.`)
       navigate(`/projects/${project.id}`)
     } catch (error) {
@@ -72,6 +80,15 @@ export function NewProjectPage() {
         <Reveal delay={0.12}>
           <Card className="p-6 shadow-[0_30px_80px_-40px_var(--app-glow)]">
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+              {full && (
+                <Alert variant="error" title="Dosáhli jste limitu projektů">
+                  Můžete mít nejvýše {quota.limit} projektů. Smažte některý v{' '}
+                  <Link to="/projects" className="underline">
+                    Mých projektech
+                  </Link>
+                  , chcete-li přidat další.
+                </Alert>
+              )}
               {formError && <Alert variant="error">{formError}</Alert>}
               <FormField
                 label="Odkaz na repozitář"
@@ -84,7 +101,7 @@ export function NewProjectPage() {
                 onChange={(event) => setRepoUrl(event.target.value)}
                 error={fieldError}
                 hint="Stačí odkaz z adresního řádku prohlížeče nebo z tlačítka Code."
-                disabled={submitting}
+                disabled={submitting || full}
               />
               {existingProjectId && (
                 <Link
@@ -94,11 +111,15 @@ export function NewProjectPage() {
                   Zobrazit existující projekt →
                 </Link>
               )}
-              <Button type="submit" loading={submitting} className="w-full">
+              <Button type="submit" loading={submitting} disabled={full} className="w-full">
                 {submitting ? 'Načítám repozitář z GitHubu…' : 'Přidat projekt'}
               </Button>
             </form>
           </Card>
+        </Reveal>
+
+        <Reveal delay={0.16}>
+          <RepoPicker onPick={(url) => void add(url)} disabled={submitting || full} />
         </Reveal>
 
         <Reveal as="ul" delay={0.2} className="text-fg-subtle flex flex-col gap-1 text-sm">

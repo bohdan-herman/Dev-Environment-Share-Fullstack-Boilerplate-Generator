@@ -362,3 +362,322 @@ describe('ProjectDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'fastapi/typer' })).toBeInTheDocument()
   })
 })
+
+// --- Verze kódu: větev, commit a aktualizace ------------------------------------------
+
+describe('ProjectDetailPage – verze kódu', () => {
+  const DETAIL = `/api/projects/${PROJECT.id}`
+  const SYNC = `POST /api/projects/${PROJECT.id}/sync`
+  const NEW_SHA = '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b'
+
+  async function openVersion() {
+    renderRoute(`/projects/${PROJECT.id}`)
+    return screen.findByRole('region', { name: 'Verze kódu' })
+  }
+
+  it('ukáže sledovanou větev a poslední commit s odkazem na GitHub', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: PROJECT } })
+
+    const version = await openVersion()
+
+    expect(version).toHaveTextContent('master')
+    expect(version).toHaveTextContent('výchozí')
+    expect(
+      within(version).getByRole('link', { name: 'Commit 3f2a9c1 na GitHubu' }),
+    ).toHaveAttribute('href', PROJECT.commit_url)
+    expect(version).toHaveTextContent('Oprava nápovědy příkazů')
+    expect(version).toHaveTextContent('Sebastián Ramírez')
+    expect(version).toHaveTextContent(/Zkontrolováno/)
+  })
+
+  it('projekt bez známého commitu vyzve k aktualizaci', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, commit_sha: null, commit_url: null } } })
+
+    const version = await openVersion()
+
+    expect(version).toHaveTextContent('Commit zatím není známý')
+  })
+
+  it('aktualizace bez nového commitu oznámí, že je projekt aktuální', async () => {
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: { status: 200, body: { project: PROJECT, changed: false } },
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await screen.findByText('Projekt je aktuální.')).toBeInTheDocument()
+    const index = fetchMock.mock.calls.findIndex(([url]) => url === `${DETAIL}/sync`)
+    expect(fetchCall(fetchMock, index).body).toEqual({})
+  })
+
+  it('aktualizace s novým commitem ukáže novou verzi', async () => {
+    const updated = { ...PROJECT, commit_sha: NEW_SHA, commit_message: 'Nová funkce' }
+    mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: { status: 200, body: { project: updated, changed: true } },
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await screen.findByText('Načtena nová verze – commit 9b8a7c6.')).toBeInTheDocument()
+    expect(version).toHaveTextContent('Nová funkce')
+  })
+
+  it('přepne sledovanou větev', async () => {
+    const switched = { ...PROJECT, branch: 'dev', commit_sha: NEW_SHA }
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [`${DETAIL}/branches`]: {
+        status: 200,
+        body: [
+          { name: 'master', sha: PROJECT.commit_sha, is_default: true, is_current: true },
+          { name: 'dev', sha: NEW_SHA, is_default: false, is_current: false },
+        ],
+      },
+      [SYNC]: { status: 200, body: { project: switched, changed: true } },
+    })
+    const user = userEvent.setup()
+    const version = await openVersion()
+
+    await user.click(within(version).getByRole('button', { name: 'Změnit větev' }))
+    const list = await within(version).findByRole('listbox', { name: 'Větve' })
+    expect(within(list).getByRole('option', { name: /master/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await user.click(within(list).getByRole('option', { name: /dev/ }))
+
+    expect(await screen.findByText('Projekt teď sleduje větev dev.')).toBeInTheDocument()
+    const index = fetchMock.mock.calls.findIndex(([url]) => url === `${DETAIL}/sync`)
+    expect(fetchCall(fetchMock, index).body).toEqual({ branch: 'dev' })
+    expect(within(version).queryByRole('listbox')).not.toBeInTheDocument()
+    expect(version).not.toHaveTextContent('výchozí')
+  })
+
+  it('chybu GitHubu při aktualizaci ukáže v kartě', async () => {
+    mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [SYNC]: apiError(503, 'github_rate_limited', 'GitHub dočasně omezil počet požadavků.'),
+    })
+    const version = await openVersion()
+
+    await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
+
+    expect(await within(version).findByRole('alert')).toHaveTextContent('GitHub dočasně omezil')
+  })
+
+  it('seznam větví se zavře klávesou Escape bez přepnutí', async () => {
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [`${DETAIL}/branches`]: {
+        status: 200,
+        body: [{ name: 'master', sha: PROJECT.commit_sha, is_default: true, is_current: true }],
+      },
+    })
+    const user = userEvent.setup()
+    const version = await openVersion()
+
+    await user.click(within(version).getByRole('button', { name: 'Změnit větev' }))
+    await within(version).findByRole('listbox', { name: 'Větve' })
+    await user.keyboard('{Escape}')
+
+    expect(within(version).queryByRole('listbox')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === `${DETAIL}/sync`)).toBe(false)
+  })
+
+  it('cizí zveřejněný projekt nejde aktualizovat ani přepnout', async () => {
+    const other = {
+      ...PROJECT,
+      owner_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      status: 'published',
+    }
+    mockApi({ [DETAIL]: { status: 200, body: other } })
+
+    const version = await openVersion()
+
+    expect(within(version).queryByRole('button', { name: 'Aktualizovat' })).not.toBeInTheDocument()
+    expect(within(version).queryByRole('button', { name: 'Změnit větev' })).not.toBeInTheDocument()
+  })
+})
+
+// --- Limit projektů -------------------------------------------------------------------
+
+describe('limit projektů na účet', () => {
+  const quota = (used: number, limit = 20) => ({
+    status: 200,
+    body: { used, limit, remaining: Math.max(limit - used, 0) },
+  })
+
+  it('seznam ukáže počet projektů z limitu', async () => {
+    mockApi({
+      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/quota': quota(3),
+    })
+
+    renderRoute('/projects')
+
+    expect(await screen.findByText('Projekty: 3 z 20')).toBeInTheDocument()
+    expect(screen.getByRole('meter', { name: 'Využití limitu projektů' })).toHaveAttribute(
+      'aria-valuenow',
+      '3',
+    )
+    expect(screen.getByRole('link', { name: '+ Přidat projekt' })).toBeInTheDocument()
+  })
+
+  it('při plném limitu seznam nenabídne přidání', async () => {
+    mockApi({
+      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/quota': quota(20),
+    })
+
+    renderRoute('/projects')
+
+    expect(await screen.findByText(/Máte maximum 20 projektů/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '+ Přidat projekt' })).not.toBeInTheDocument()
+  })
+
+  it('při plném limitu formulář vysvětlí proč a nejde odeslat', async () => {
+    mockApi({ '/api/projects/quota': quota(20) })
+
+    renderRoute('/projects/new')
+
+    expect(await screen.findByText('Dosáhli jste limitu projektů')).toBeInTheDocument()
+    expect(screen.getByLabelText('Odkaz na repozitář')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Přidat projekt' })).toBeDisabled()
+  })
+
+  it('odmítnutí serverem kvůli limitu ukáže jeho zprávu', async () => {
+    mockApi({
+      '/api/projects/quota': quota(19),
+      'POST /api/projects': apiError(
+        403,
+        'project_limit_reached',
+        'Můžete mít nejvýše 20 projektů. Smažte některý, chcete-li přidat další.',
+        { limit: 20 },
+      ),
+    })
+    const user = userEvent.setup()
+    renderRoute('/projects/new')
+
+    await user.type(await screen.findByLabelText('Odkaz na repozitář'), 'https://github.com/a/b')
+    await user.click(screen.getByRole('button', { name: 'Přidat projekt' }))
+
+    expect(await screen.findByText(/Můžete mít nejvýše 20 projektů/)).toBeInTheDocument()
+  })
+})
+
+describe('ProjectDetailPage – automatická aktualizace', () => {
+  const DETAIL = `/api/projects/${PROJECT.id}`
+
+  it('ukáže, kdy proběhne další automatická kontrola', async () => {
+    const future = new Date(Date.now() + 3 * 3600 * 1000).toISOString()
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, next_sync_at: future } } })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(version).toHaveTextContent('Další automatická kontrola')
+  })
+
+  it('bez plánovače na serveru informaci o další kontrole nezobrazí', async () => {
+    mockApi({ [DETAIL]: { status: 200, body: { ...PROJECT, next_sync_at: null } } })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(version).not.toHaveTextContent('automatická kontrola')
+  })
+
+  it('ukáže chybu poslední automatické aktualizace', async () => {
+    mockApi({
+      [DETAIL]: {
+        status: 200,
+        body: { ...PROJECT, sync_error: 'Repozitář neexistuje nebo není veřejný.' },
+      },
+    })
+
+    renderRoute(`/projects/${PROJECT.id}`)
+
+    const version = await screen.findByRole('region', { name: 'Verze kódu' })
+    expect(within(version).getByRole('alert')).toHaveTextContent(
+      'Automatická aktualizace selhalaRepozitář neexistuje nebo není veřejný.',
+    )
+  })
+})
+
+// --- Výběr z vlastních repozitářů ----------------------------------------------------
+
+describe('NewProjectPage – vlastní repozitáře z GitHubu', () => {
+  const STATUS = (connected: boolean) => ({
+    status: 200,
+    body: { connected, login: connected ? 'octocat' : null, connected_at: null, rate_limit: null },
+  })
+  const REPOS = {
+    status: 200,
+    body: [
+      {
+        full_name: 'octocat/todo-api',
+        html_url: 'https://github.com/octocat/todo-api',
+        description: 'REST API pro úkoly',
+        language: 'Python',
+        stars: 12,
+        updated_at: null,
+        fork: false,
+        already_added: false,
+      },
+      {
+        full_name: 'octocat/portfolio',
+        html_url: 'https://github.com/octocat/portfolio',
+        description: 'Osobní web',
+        language: 'TypeScript',
+        stars: 4,
+        updated_at: null,
+        fork: false,
+        already_added: true,
+      },
+    ],
+  }
+
+  it('bez připojení nabídne připojení GitHubu', async () => {
+    mockApi({ '/api/github/status': STATUS(false) })
+    renderRoute('/projects/new')
+
+    expect(await screen.findByRole('link', { name: 'Připojte GitHub' })).toHaveAttribute(
+      'href',
+      '/account',
+    )
+  })
+
+  it('s připojením vypíše repozitáře, jde v nich hledat a přidat je', async () => {
+    const created = makeProject({ id: 'novy', full_name: 'octocat/todo-api' })
+    const fetchMock = mockApi({
+      '/api/github/status': STATUS(true),
+      '/api/github/repos': REPOS,
+      'POST /api/projects': { status: 201, body: created },
+      '/api/projects/novy': { status: 200, body: created },
+    })
+    const user = userEvent.setup()
+    const { router } = renderRoute('/projects/new')
+
+    const picker = await screen.findByRole('region', { name: 'Vaše repozitáře na GitHubu' })
+    expect(await within(picker).findByText('octocat/todo-api')).toBeInTheDocument()
+    expect(within(picker).getByText('Přidáno')).toBeInTheDocument()
+
+    await user.type(within(picker).getByLabelText('Hledat ve vašich repozitářích'), 'web')
+    expect(within(picker).queryByText('octocat/todo-api')).not.toBeInTheDocument()
+    await user.clear(within(picker).getByLabelText('Hledat ve vašich repozitářích'))
+
+    await user.click(within(picker).getByRole('button', { name: 'Přidat octocat/todo-api' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/projects/novy'))
+    const index = fetchMock.mock.calls.findIndex(
+      ([url, init]) => url === '/api/projects' && init?.method === 'POST',
+    )
+    expect(fetchCall(fetchMock, index).body).toEqual({
+      repo_url: 'https://github.com/octocat/todo-api',
+    })
+  })
+})

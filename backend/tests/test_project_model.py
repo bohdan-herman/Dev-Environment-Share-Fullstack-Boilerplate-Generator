@@ -224,3 +224,80 @@ def test_migration_0003_downgrade_removes_columns(migration_db: tuple[str, Engin
 
     command.downgrade(config, "0002")
     assert project_columns(engine) == {"id", "owner_id", "repo_url", "created_at"}
+
+
+# --- Sledovaná větev a commit (migrace 0004) ----------------------------------------
+
+
+def test_tracked_branch_defaults_to_default_branch(db_session: Session, owner: User) -> None:
+    project = make_project(owner)
+    db_session.add(project)
+    db_session.flush()
+    db_session.refresh(project)
+
+    assert project.branch == "main"
+    assert project.commit_sha is None
+    assert project.synced_at is not None
+
+
+def test_tracked_branch_can_differ(db_session: Session, owner: User) -> None:
+    project = make_project(owner, branch="vyvoj", commit_sha="a" * 40)
+    db_session.add(project)
+    db_session.flush()
+
+    assert (project.branch, project.commit_sha) == ("vyvoj", "a" * 40)
+
+
+def test_migration_0004_fills_branch_and_sync_time(migration_db: tuple[str, Engine]) -> None:
+    """Existující projekt sleduje svou výchozí větev, commit zatím neznáme."""
+    url, engine = migration_db
+    config = alembic_config(url)
+    command.upgrade(config, "0003")
+    user_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, email, username, password_hash) "
+                "VALUES (:id, 'a@b.cz', 'a', 'h')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, repo_url, repo_owner, repo_name, "
+                "default_branch, created_at) VALUES (:id, :owner, :url, 'a', 'b', 'master', "
+                "'2026-11-25T10:00:00+00:00')"
+            ),
+            {"id": uuid.uuid4(), "owner": user_id, "url": "https://github.com/a/b"},
+        )
+
+    command.upgrade(config, "0004")
+
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT branch, commit_sha, synced_at = created_at FROM projects")
+        ).one()
+    assert tuple(row) == ("master", None, True)
+
+
+def test_migration_0004_downgrade_removes_columns(migration_db: tuple[str, Engine]) -> None:
+    url, engine = migration_db
+    config = alembic_config(url)
+
+    command.upgrade(config, "0004")
+    assert {"branch", "commit_sha", "commit_date", "synced_at"} <= project_columns(engine)
+
+    command.downgrade(config, "0003")
+    assert "branch" not in project_columns(engine)
+    assert "synced_at" not in project_columns(engine)
+
+
+def test_migration_0005_adds_sync_error(migration_db: tuple[str, Engine]) -> None:
+    url, engine = migration_db
+    config = alembic_config(url)
+
+    command.upgrade(config, "0005")
+    assert "sync_error" in project_columns(engine)
+
+    command.downgrade(config, "0004")
+    assert "sync_error" not in project_columns(engine)

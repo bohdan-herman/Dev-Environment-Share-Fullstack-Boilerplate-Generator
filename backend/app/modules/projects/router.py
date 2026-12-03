@@ -8,16 +8,32 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.auth.dependencies import CurrentUser
+from app.modules.github_account.dependencies import UserGitHub
+from app.modules.github_account.service import has_github_token
 from app.modules.projects import service
-from app.modules.projects.github_client import GitHubClient, get_github_client
-from app.modules.projects.schemas import ProjectCreate, ProjectDetail, ProjectSummary
+from app.modules.projects.models import Project
+from app.modules.projects.schemas import (
+    BranchOut,
+    ProjectCreate,
+    ProjectDetail,
+    ProjectQuotaOut,
+    ProjectSummary,
+    ProjectSync,
+    ProjectSyncResult,
+)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 Db = Annotated[Session, Depends(get_db)]
-GitHub = Annotated[GitHubClient, Depends(get_github_client)]
+# Požadavky na GitHub jdou za uživatele: s připojeným GitHubem z jeho limitu.
+GitHub = UserGitHub
 
 AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není přihlášen."}}
+
+
+def detail(db: Session, project: Project) -> ProjectDetail:
+    """Detail projektu; s připojeným GitHubem autora se kontroluje častěji."""
+    return ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
 
 
 @router.post(
@@ -25,7 +41,8 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
     status_code=status.HTTP_201_CREATED,
     responses={
         **AUTH_RESPONSES,
-        404: {"description": "Repozitář neexistuje nebo není veřejný."},
+        403: {"description": "Uživatel má maximální počet projektů."},
+        404: {"description": "Repozitář nebo větev neexistuje (nebo není veřejný)."},
         409: {"description": "Repozitář už uživatel přidal."},
         422: {"description": "Neplatný odkaz na repozitář."},
         502: {"description": "GitHub je nedostupný."},
@@ -35,11 +52,12 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
 def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHub) -> ProjectDetail:
     """Přidá projekt odkazem na veřejný repozitář na GitHubu.
 
-    Server načte metadata repozitáře, jeho strukturu a klíčové soubory. Projekt se uloží
-    jako rozpracovaný (draft).
+    Server načte metadata repozitáře, poslední commit sledované větve (výchozí, pokud není
+    zadaná), strukturu a klíčové soubory v tomto commitu. Projekt se uloží jako
+    rozpracovaný (draft).
     """
-    project = service.create_project(db, github, user, data.repo_url)
-    return ProjectDetail.from_project(project)
+    project = service.create_project(db, github, user, data.repo_url, data.branch)
+    return detail(db, project)
 
 
 @router.get("/mine", responses=AUTH_RESPONSES)
@@ -48,13 +66,67 @@ def list_my_projects(user: CurrentUser, db: Db) -> list[ProjectSummary]:
     return [ProjectSummary.model_validate(p) for p in service.list_user_projects(db, user)]
 
 
+@router.get("/quota", responses=AUTH_RESPONSES)
+def get_quota(user: CurrentUser, db: Db) -> ProjectQuotaOut:
+    """Kolik projektů má přihlášený uživatel a kolik jich smí mít."""
+    return ProjectQuotaOut.model_validate(service.get_quota(db, user))
+
+
 @router.get(
     "/{project_id}",
     responses={**AUTH_RESPONSES, 404: {"description": "Projekt neexistuje nebo není dostupný."}},
 )
 def get_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectDetail:
     """Detail projektu – vlastního, nebo zveřejněného."""
-    return ProjectDetail.from_project(service.get_visible_project(db, project_id, user))
+    return detail(db, service.get_visible_project(db, project_id, user))
+
+
+GITHUB_RESPONSES: dict[int | str, dict] = {
+    502: {"description": "GitHub je nedostupný."},
+    503: {"description": "GitHub omezil počet požadavků."},
+}
+
+
+@router.get(
+    "/{project_id}/branches",
+    responses={
+        **AUTH_RESPONSES,
+        404: {"description": "Projekt neexistuje nebo není dostupný."},
+        **GITHUB_RESPONSES,
+    },
+)
+def list_branches(
+    project_id: uuid.UUID, user: CurrentUser, db: Db, github: GitHub
+) -> list[BranchOut]:
+    """Větve repozitáře projektu (výchozí první). Čte se přímo z GitHubu."""
+    branches = service.list_branches(db, github, project_id, user)
+    return [BranchOut.model_validate(branch) for branch in branches]
+
+
+@router.post(
+    "/{project_id}/sync",
+    responses={
+        **AUTH_RESPONSES,
+        403: {"description": "Projekt patří jinému uživateli."},
+        404: {"description": "Projekt, repozitář nebo větev neexistuje."},
+        **GITHUB_RESPONSES,
+    },
+)
+def sync_project(
+    project_id: uuid.UUID,
+    user: CurrentUser,
+    db: Db,
+    github: GitHub,
+    data: ProjectSync | None = None,
+) -> ProjectSyncResult:
+    """Aktualizuje projekt z GitHubu na poslední commit sledované větve.
+
+    S `branch` přepne sledovanou větev. Strukturu a klíčové soubory načte znovu, jen když
+    se commit změnil. Smí jen autor projektu.
+    """
+    branch = data.branch if data else None
+    project, changed = service.sync_project(db, github, project_id, user, branch)
+    return ProjectSyncResult(project=detail(db, project), changed=changed)
 
 
 @router.delete(

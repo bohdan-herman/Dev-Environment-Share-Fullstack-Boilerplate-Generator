@@ -110,6 +110,36 @@ flowchart LR
 4. Frontend posílá access token v hlavičce `Authorization: Bearer ...`; po jeho vypršení
    získá nový přes `POST /api/auth/refresh`.
 
+### 3.1.1 Přihlášení přes GitHub a Google (OAuth 2.0)
+
+```mermaid
+sequenceDiagram
+    actor U as Uživatel
+    participant FE as Frontend
+    participant BE as Backend (oauth)
+    participant P as GitHub / Google
+    participant DB as PostgreSQL
+
+    U->>FE: Pokračovat přes GitHub
+    FE->>BE: GET /api/auth/oauth/github/start?next=/projects
+    BE-->>U: 302 na GitHub + cookie se state a PKCE
+    U->>P: přihlásí se a povolí přístup
+    P-->>U: 302 na /api/auth/oauth/github/callback?code&state
+    U->>BE: callback (s cookie)
+    BE->>BE: ověří state a cookie
+    BE->>P: kód + PKCE verifier → access token
+    BE->>P: identita a ověřený e-mail
+    BE->>DB: najde / propojí / vytvoří uživatele
+    BE-->>U: 302 na /projects + refresh token v cookie
+```
+
+- **state** v podepsané httpOnly cookie chrání proti podvrženému přihlášení (CSRF),
+  **PKCE** zajistí, že kód z adresy nikdo jiný nevymění za token.
+- Účet se propojí jen podle e-mailu, který poskytovatel **ověřil**; jinak by šlo převzít cizí účet.
+- `next` smí být jen cesta v aplikaci (ochrana proti open redirect).
+- Chyby (zrušení, vypršení, neověřený e-mail…) vrátí uživatele na `/login?oauth_error=<kód>`.
+- Pro testy existují falešní poskytovatelé (`OAUTH_FAKE=true`), v produkci jsou zakázaní.
+
 ### 3.2 Přidání projektu odkazem na repozitář
 
 ```mermaid
@@ -124,8 +154,10 @@ sequenceDiagram
     FE->>BE: POST /api/projects {repo_url}
     BE->>BE: ověření přihlášení a normalizace odkazu
     BE->>GH: metadata repozitáře
-    GH-->>BE: název, popis, jazyk, licence
-    BE->>GH: strom souborů a klíčové soubory
+    GH-->>BE: název, popis, jazyk, licence, výchozí větev
+    BE->>GH: poslední commit sledované větve
+    GH-->>BE: SHA, zpráva, autor, datum
+    BE->>GH: strom souborů v tomto commitu a klíčové soubory
     GH-->>BE: README, package.json, requirements.txt…
     BE->>DB: uložení projektu (stav draft)
     BE-->>FE: 201 Created + detail projektu
@@ -134,6 +166,60 @@ sequenceDiagram
 
 Uložená struktura a klíčové soubory slouží ve výstupu 2 jako vstup pro umělou inteligenci, takže
 se repozitář nemusí stahovat znovu.
+
+### 3.3 Sledování commitů a větví
+
+Projekt si pamatuje sledovanou větev a commit (SHA), ze kterého je načtená jeho struktura –
+strom se čte přímo podle SHA, takže struktura přesně odpovídá uloženému commitu.
+
+| Endpoint | Co dělá |
+|---|---|
+| `GET /api/projects/{id}/branches` | větve repozitáře (výchozí první), čte se přímo z GitHubu |
+| `POST /api/projects/{id}/sync` | načte poslední commit sledované větve; s `{"branch": "…"}` větev přepne (jen autor) |
+
+Strukturu a klíčové soubory načte aktualizace znovu jen tehdy, když se commit změnil – jinak
+obnoví jen metadata (popis, hvězdy…) a ušetří limit požadavků na GitHub. Cizí veřejné repozitáře
+nelze sledovat přes webhooky (vyžadují práva správce repozitáře), proto se aktualizuje na vyžádání
+a podle plánu.
+
+### 3.4 Automatická aktualizace (plánovač)
+
+Při startu backendu se spustí úloha ([`auto_sync.py`](../backend/app/modules/projects/auto_sync.py)),
+která se každých nejvýše 10 minut probudí a znovu načte projekty, které se neaktualizovaly déle
+než `AUTO_SYNC_INTERVAL_MINUTES` (výchozí 6 hodin) – nejstarší první, nejvýše
+`AUTO_SYNC_BATCH_SIZE` najednou. Zátěž se tak rozloží v čase.
+
+- Projekty autorů s **připojeným GitHubem** se kontrolují každé
+  `AUTO_SYNC_CONNECTED_INTERVAL_MINUTES` (výchozí 2 minuty) – požadavky jdou z jejich vlastního
+  limitu 5000/h (kontrola = 2 požadavky; 20 projektů ≈ 1200 požadavků za hodinu). Plánovač se pak
+  probouzí každou minutu a detail projektu si nová data načítá sám (jednou za minutu).
+- Běží-li víc procesů backendu, kolo provede jen jeden (zámek `pg_try_advisory_lock`).
+- Omezí-li GitHub požadavky nebo je nedostupný, kolo skončí a zbytek počká na další.
+- Zmizí-li repozitář nebo větev, uloží se chyba do `sync_error` (zobrazí se na detailu projektu)
+  a projekt se zkusí znovu až po dalším intervalu. Úspěšná aktualizace chybu smaže.
+- Limit GitHub API se počítá na token: bez tokenu 60 požadavků/h na IP serveru, se serverovým
+  `GITHUB_TOKEN` 5000/h pro celý server. Kontrola projektu bez nového commitu stojí 2 požadavky.
+
+### 3.5 Připojený GitHub a limit požadavků
+
+Limit GitHub API se počítá na token. Bez tokenu má server 60 požadavků za hodinu, se serverovým
+`GITHUB_TOKEN` 5000 za hodinu – obojí sdílí všichni uživatelé. Uživatel s **připojeným GitHubem**
+má vlastních 5000 za hodinu.
+
+- Token z přihlášení přes GitHub (nebo z připojení na stránce Můj účet: `POST /api/github/connect`
+  → stejný callback v režimu *connect*) se uloží k propojenému účtu **zašifrovaný** (Fernet).
+- Požadavky na GitHub za uživatele (přidání projektu, aktualizace, větve) jdou s jeho tokenem;
+  automatická aktualizace používá token autora projektu, jinak sdílený limit.
+- Odmítne-li GitHub token (uživatel ho zrušil), GitHub se automaticky odpojí.
+- `GET /api/github/status` vrátí stav připojení a zbývající limit, `GET /api/github/repos`
+  veřejné repozitáře uživatele, `DELETE /api/github/connection` GitHub odpojí.
+- Oprávnění tokenu: jen `read:user user:email` – k soukromým repozitářům přístup nemá.
+
+### 3.6 Limit projektů
+
+Uživatel může mít nejvýše `MAX_PROJECTS_PER_USER` projektů (výchozí 20). Limit se kontroluje
+před voláním GitHubu (`403 project_limit_reached`); řádek uživatele se při tom zamkne, takže ani
+souběžná přidání limit nepřekročí. Aktuální stav vrací `GET /api/projects/quota`.
 
 ## 4. Struktura repozitáře
 

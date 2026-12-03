@@ -73,6 +73,9 @@ def test_seed_refuses_production() -> None:
             "ENVIRONMENT": "production",
             "JWT_SECRET_KEY": "x" * 48,
             "REFRESH_COOKIE_SECURE": "true",
+            # Proměnné prostředí mají přednost před lokálním .env (vývojové režimy vypnout).
+            "GITHUB_FAKE": "false",
+            "OAUTH_FAKE": "false",
             "PATH": "/usr/bin:/bin",
         },
     )

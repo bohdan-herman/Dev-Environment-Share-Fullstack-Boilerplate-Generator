@@ -24,7 +24,15 @@ export function UserStatus({ onAction, className }: UserStatusProps) {
     return (
       <div className={cn('flex items-center gap-3 text-sm', className)}>
         <span className="text-fg-muted">
-          Přihlášen jako <strong className="text-fg">{user.username}</strong>
+          Přihlášen jako{' '}
+          <Link
+            to="/account"
+            onClick={onAction}
+            title="Můj účet"
+            className="text-fg font-semibold hover:underline"
+          >
+            {user.username}
+          </Link>
         </span>
         <Button
           variant="secondary"

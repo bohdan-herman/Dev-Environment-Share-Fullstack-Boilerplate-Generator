@@ -1,6 +1,6 @@
 /** Volání endpointů přihlášení (/api/auth). */
 
-import { apiFetch, setAccessToken } from './client'
+import { API_BASE_URL, apiFetch, setAccessToken } from './client'
 
 export interface User {
   id: string
@@ -52,4 +52,22 @@ export async function logout(): Promise<void> {
 
 export function fetchCurrentUser(): Promise<User> {
   return apiFetch<User>('/api/auth/me')
+}
+
+export interface OAuthProvider {
+  id: 'github' | 'google'
+  name: string
+}
+
+/** Poskytovatelé, přes které se lze přihlásit (na serveru mají nastavené klíče). */
+export function listOAuthProviders(signal?: AbortSignal): Promise<OAuthProvider[]> {
+  return apiFetch<OAuthProvider[]>('/api/auth/oauth/providers', { auth: false, signal })
+}
+
+/**
+ * Adresa, na kterou prohlížeč přejde, aby se přihlásil přes poskytovatele.
+ * `next` = kam se po přihlášení vrátit (cesta v aplikaci).
+ */
+export function oauthStartUrl(provider: OAuthProvider['id'], next: string): string {
+  return `${API_BASE_URL}/api/auth/oauth/${provider}/start?${new URLSearchParams({ next })}`
 }

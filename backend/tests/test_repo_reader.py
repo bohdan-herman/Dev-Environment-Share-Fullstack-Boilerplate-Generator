@@ -336,3 +336,12 @@ def test_invalid_tree_response(api: respx.MockRouter, github: GitHubClient) -> N
 
     with pytest.raises(GitHubUnavailableError):
         github.get_tree(RepoRef(owner="jan", name="projekt"), "main")
+
+
+def test_read_repository_at_commit(api: respx.MockRouter, github: GitHubClient) -> None:
+    sha = "c" * 40
+    route = api.get(f"{REPO}/git/trees/{sha}").respond(200, json=tree_json([]))
+
+    read_repository(github, METADATA, sha)
+
+    assert route.called

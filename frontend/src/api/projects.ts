@@ -35,6 +35,20 @@ export interface KeyFileInfo {
 
 export interface ProjectDetail extends ProjectSummary {
   default_branch: string
+  /** Větev, kterou projekt sleduje. */
+  branch: string
+  /** Commit, ze kterého je načtená struktura (null = prázdný repozitář nebo zatím neznámý). */
+  commit_sha: string | null
+  commit_message: string | null
+  commit_author: string | null
+  commit_date: string | null
+  commit_url: string | null
+  /** Kdy se projekt naposledy načetl z GitHubu. */
+  synced_at: string
+  /** Proč selhala poslední automatická aktualizace (null = v pořádku). */
+  sync_error: string | null
+  /** Kdy nejdřív proběhne automatická aktualizace (null = na serveru je vypnutá). */
+  next_sync_at: string | null
   file_tree: TreeItem[]
   key_files: KeyFileInfo[]
   tree_truncated: boolean
@@ -54,4 +68,41 @@ export function getProject(id: string, signal?: AbortSignal): Promise<ProjectDet
 
 export function deleteProject(id: string): Promise<void> {
   return apiFetch<void>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export interface BranchInfo {
+  name: string
+  sha: string
+  is_default: boolean
+  /** Tuto větev projekt právě sleduje. */
+  is_current: boolean
+}
+
+export interface SyncResult {
+  project: ProjectDetail
+  /** Načetl se novější commit nebo jiná větev. */
+  changed: boolean
+}
+
+export function listBranches(id: string, signal?: AbortSignal): Promise<BranchInfo[]> {
+  return apiFetch<BranchInfo[]>(`/api/projects/${encodeURIComponent(id)}/branches`, { signal })
+}
+
+/** Načte projekt znovu z GitHubu; s `branch` přepne sledovanou větev. */
+export function syncProject(id: string, branch?: string): Promise<SyncResult> {
+  return apiFetch<SyncResult>(`/api/projects/${encodeURIComponent(id)}/sync`, {
+    method: 'POST',
+    body: branch ? { branch } : {},
+  })
+}
+
+export interface ProjectQuota {
+  used: number
+  limit: number
+  remaining: number
+}
+
+/** Kolik projektů uživatel má a kolik jich smí mít. */
+export function getProjectQuota(signal?: AbortSignal): Promise<ProjectQuota> {
+  return apiFetch<ProjectQuota>('/api/projects/quota', { signal })
 }

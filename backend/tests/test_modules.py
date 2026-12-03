@@ -11,7 +11,7 @@ from app.api import MODULE_ROUTERS
 def test_every_module_has_its_own_router() -> None:
     prefixes = {router.prefix for router in MODULE_ROUTERS}
 
-    assert prefixes == {"/health", "/auth", "/users", "/projects"}
+    assert prefixes == {"/health", "/auth", "/auth/oauth", "/users", "/projects", "/github"}
 
 
 def test_module_routers_are_mounted_under_api_prefix(client: TestClient) -> None:
