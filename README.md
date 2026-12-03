@@ -145,6 +145,7 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `OAUTH_REDIRECT_BASE_URL` | `http://localhost:5173` | adresa, na které prohlížeč dosáhne na `/api` (z ní je callback) |
 | `FRONTEND_URL` | `http://localhost:5173` | kam se uživatel vrátí po přihlášení |
 | `OAUTH_FAKE` | `false` | falešní poskytovatelé přihlášení pro vývoj a testy (v produkci zakázán) |
+| `TOKEN_ENCRYPTION_KEY` | odvozen z `JWT_SECRET_KEY` | klíč pro šifrování tokenů připojeného GitHubu v databázi |
 | `MAX_PROJECTS_PER_USER` | `20` | kolik projektů smí mít jeden uživatel |
 | `AUTO_SYNC_ENABLED` | `true` | automatická aktualizace projektů z GitHubu (v testech vždy vypnutá) |
 | `AUTO_SYNC_INTERVAL_MINUTES` | `360` | po kolika minutách se projekt znovu načte |
@@ -176,6 +177,15 @@ se místo `http://localhost:5173` použije adresa nasazené aplikace (`OAUTH_RED
 
 Aplikace žádá jen o identitu a e-mail. Účet se propojí podle **ověřeného** e-mailu: kdo už má účet
 se stejným e-mailem, přihlásí se do něj; jinak vznikne nový účet bez hesla.
+
+### Připojený GitHub
+
+Na stránce **Můj účet** lze připojit GitHub (při přihlášení přes GitHub se připojí sám).
+Požadavky uživatele na GitHub pak jdou z jeho vlastního limitu 5000 za hodinu místo
+sdíleného limitu serveru (bez `GITHUB_TOKEN` jen 60 za hodinu) a při přidání projektu
+lze vybrat z vlastních veřejných repozitářů. Token má jen oprávnění ke čtení profilu
+a e-mailu, v databázi je zašifrovaný a odpojením se smaže. Používá stejnou OAuth App jako
+přihlášení přes GitHub.
 
 ## Řešení problémů
 

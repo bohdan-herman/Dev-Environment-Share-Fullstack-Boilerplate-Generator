@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.auth.dependencies import CurrentUser
+from app.modules.github_account.dependencies import UserGitHub
 from app.modules.projects import service
-from app.modules.projects.github_client import GitHubClient, get_github_client
 from app.modules.projects.schemas import (
     BranchOut,
     ProjectCreate,
@@ -23,7 +23,8 @@ from app.modules.projects.schemas import (
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 Db = Annotated[Session, Depends(get_db)]
-GitHub = Annotated[GitHubClient, Depends(get_github_client)]
+# Požadavky na GitHub jdou za uživatele: s připojeným GitHubem z jeho limitu.
+GitHub = UserGitHub
 
 AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není přihlášen."}}
 

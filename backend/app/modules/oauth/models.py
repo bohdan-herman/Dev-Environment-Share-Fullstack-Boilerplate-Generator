@@ -4,7 +4,15 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -31,6 +39,11 @@ class OAuthAccount(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
     email: Mapped[str | None] = mapped_column(String(255))
     login: Mapped[str | None] = mapped_column(String(255))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Připojený GitHub: přístupový token (zašifrovaný), jeho oprávnění a kdy byl uložen.
+    # S tokenem jdou požadavky na GitHub z limitu uživatele (5000/h) místo sdíleného limitu.
+    access_token_encrypted: Mapped[str | None] = mapped_column(Text)
+    token_scope: Mapped[str | None] = mapped_column(String(255))
+    token_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped["User"] = relationship()
 

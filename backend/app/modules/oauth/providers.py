@@ -33,6 +33,9 @@ class OAuthIdentity:
     email_verified: bool
     # Přezdívka (GitHub login) nebo jiný návrh uživatelského jména.
     username_hint: str | None
+    # Přístupový token a jeho oprávnění (ukládá se jen u GitHubu – připojený GitHub).
+    access_token: str | None = None
+    scope: str | None = None
 
 
 class OAuthProviderError(Exception):
@@ -72,12 +75,14 @@ class OAuthProvider(ABC):
         except ValueError as exc:
             raise OAuthProviderError(f"{self.name} vrátil neplatnou odpověď") from exc
 
-    def _access_token(self, data: Any) -> str:
+    def _access_token(self, data: Any) -> tuple[str, str | None]:
+        """Token a jeho oprávnění z odpovědi poskytovatele."""
         token = data.get("access_token") if isinstance(data, dict) else None
         if not isinstance(token, str) or not token:
             # Např. {"error": "bad_verification_code"} – kód vypršel nebo už byl použit.
             raise OAuthProviderError(f"{self.name} nevydal přístupový token")
-        return token
+        scope = data.get("scope")
+        return token, scope if isinstance(scope, str) else None
 
 
 class GitHubOAuth(OAuthProvider):
@@ -102,7 +107,7 @@ class GitHubOAuth(OAuthProvider):
         return f"{self.AUTHORIZE_URL}?{urlencode(params)}"
 
     def fetch_identity(self, *, code: str, redirect_uri: str, code_verifier: str) -> OAuthIdentity:
-        token = self._access_token(
+        token, scope = self._access_token(
             self._request(
                 "POST",
                 self.TOKEN_URL,
@@ -133,6 +138,8 @@ class GitHubOAuth(OAuthProvider):
             email=email,
             email_verified=email is not None,
             username_hint=login,
+            access_token=token,
+            scope=scope,
         )
 
 
@@ -159,7 +166,7 @@ class GoogleOAuth(OAuthProvider):
         return f"{self.AUTHORIZE_URL}?{urlencode(params)}"
 
     def fetch_identity(self, *, code: str, redirect_uri: str, code_verifier: str) -> OAuthIdentity:
-        token = self._access_token(
+        token, _ = self._access_token(
             self._request(
                 "POST",
                 self.TOKEN_URL,
@@ -208,12 +215,16 @@ class FakeOAuth(OAuthProvider):
     def fetch_identity(self, *, code: str, redirect_uri: str, code_verifier: str) -> OAuthIdentity:
         if code != FAKE_CODE:
             raise OAuthProviderError("Neplatný kód")
+        # Token má smysl jen s falešným GitHubem (GITHUB_FAKE) – skutečný GitHub by ho odmítl.
+        token = "falesny-token" if self.id == "github" and get_settings().github_fake else None
         return OAuthIdentity(
             provider=self.id,
             provider_user_id=f"falesny-{self.id}-1",
             email=f"{self.id}.uzivatel@example.cz",
             email_verified=True,
             username_hint=f"{self.id}-uzivatel",
+            access_token=token,
+            scope="read:user,user:email" if token else None,
         )
 
 

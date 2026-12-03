@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:5173"
     # Falešní poskytovatelé pro end-to-end testy a ukázky bez klíčů (v produkci zakázáno).
     oauth_fake: bool = False
+    # Klíč pro šifrování tokenů v databázi (Fernet); prázdný = odvodí se z JWT_SECRET_KEY.
+    # Vygeneruje se v Pythonu: cryptography.fernet.Fernet.generate_key().decode()
+    token_encryption_key: str | None = None
 
     # Kolik projektů smí mít jeden uživatel.
     max_projects_per_user: int = Field(default=20, ge=1, le=1000)

@@ -15,10 +15,12 @@ from app.modules.projects.github_client import (
     BranchInfo,
     BranchNotFoundError,
     CommitInfo,
+    RateLimit,
     RepoMetadata,
     RepositoryNotFoundError,
     RepoTree,
     TreeEntry,
+    UserRepository,
 )
 from app.modules.projects.url_parser import RepoRef
 
@@ -31,6 +33,13 @@ FAKE_FILES: dict[str, bytes] = {
 
 
 FAKE_BRANCHES = ("main", "vyvoj")
+
+# Repozitáře „připojeného“ uživatele (seznam při přidání projektu).
+FAKE_USER_REPOSITORIES = (
+    ("todo-api", "REST API pro úkoly ve FastAPI", "Python", 12),
+    ("portfolio", "Osobní web v Reactu", "TypeScript", 4),
+    ("chat-server", "Chat přes WebSockety", "JavaScript", 7),
+)
 
 
 def fake_commit_sha(ref: RepoRef, branch: str) -> str:
@@ -54,6 +63,23 @@ class FakeGitHubClient:
             default_branch="main",
             archived=False,
         )
+
+    def get_rate_limit(self) -> RateLimit:
+        return RateLimit(limit=5000, remaining=4990, reset_at=datetime(2030, 1, 1, tzinfo=UTC))
+
+    def list_user_repositories(self) -> list[UserRepository]:
+        return [
+            UserRepository(
+                full_name=f"e2e-uzivatel/{name}",
+                html_url=f"https://github.com/e2e-uzivatel/{name}",
+                description=description,
+                language=language,
+                stars=stars,
+                updated_at=datetime(2026, 11, 30, tzinfo=UTC),
+                fork=False,
+            )
+            for name, description, language, stars in FAKE_USER_REPOSITORIES
+        ]
 
     def get_branches(self, ref: RepoRef) -> list[BranchInfo]:
         return [BranchInfo(name=name, sha=fake_commit_sha(ref, name)) for name in FAKE_BRANCHES]

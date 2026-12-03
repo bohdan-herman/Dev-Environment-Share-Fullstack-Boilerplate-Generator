@@ -196,7 +196,22 @@ než `AUTO_SYNC_INTERVAL_MINUTES` (výchozí 6 hodin) – nejstarší první, ne
 - Limit GitHub API se počítá na token: bez tokenu 60 požadavků/h na IP serveru, se serverovým
   `GITHUB_TOKEN` 5000/h pro celý server. Kontrola projektu bez nového commitu stojí 2 požadavky.
 
-### 3.5 Limit projektů
+### 3.5 Připojený GitHub a limit požadavků
+
+Limit GitHub API se počítá na token. Bez tokenu má server 60 požadavků za hodinu, se serverovým
+`GITHUB_TOKEN` 5000 za hodinu – obojí sdílí všichni uživatelé. Uživatel s **připojeným GitHubem**
+má vlastních 5000 za hodinu.
+
+- Token z přihlášení přes GitHub (nebo z připojení na stránce Můj účet: `POST /api/github/connect`
+  → stejný callback v režimu *connect*) se uloží k propojenému účtu **zašifrovaný** (Fernet).
+- Požadavky na GitHub za uživatele (přidání projektu, aktualizace, větve) jdou s jeho tokenem;
+  automatická aktualizace používá token autora projektu, jinak sdílený limit.
+- Odmítne-li GitHub token (uživatel ho zrušil), GitHub se automaticky odpojí.
+- `GET /api/github/status` vrátí stav připojení a zbývající limit, `GET /api/github/repos`
+  veřejné repozitáře uživatele, `DELETE /api/github/connection` GitHub odpojí.
+- Oprávnění tokenu: jen `read:user user:email` – k soukromým repozitářům přístup nemá.
+
+### 3.6 Limit projektů
 
 Uživatel může mít nejvýše `MAX_PROJECTS_PER_USER` projektů (výchozí 20). Limit se kontroluje
 před voláním GitHubu (`403 project_limit_reached`); řádek uživatele se při tom zamkne, takže ani

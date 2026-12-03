@@ -13,6 +13,7 @@ Chyby se nevracejí jako JSON – uživatel je v prohlížeči, proto se přesm�
 """
 
 import secrets
+import uuid
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -36,11 +37,13 @@ from app.modules.oauth.flow import (
 )
 from app.modules.oauth.providers import (
     PROVIDER_NAMES,
+    OAuthIdentity,
     OAuthProviderError,
     available_providers,
     build_provider,
     get_oauth_http,
 )
+from app.modules.users.models import User
 
 router = APIRouter(prefix="/auth/oauth", tags=["oauth"])
 
@@ -65,8 +68,10 @@ def redirect_to_app(path: str) -> RedirectResponse:
     return response
 
 
-def fail(code: str) -> RedirectResponse:
-    """Neúspěch – zpět na přihlášení s kódem chyby."""
+def fail(code: str, mode: str = "login") -> RedirectResponse:
+    """Neúspěch – zpět na přihlášení (nebo na Můj účet při připojování) s kódem chyby."""
+    if mode == "connect":
+        return redirect_to_app(f"/account?{urlencode({'github_error': code})}")
     return redirect_to_app(f"/login?{urlencode({'oauth_error': code})}")
 
 
@@ -116,11 +121,12 @@ def callback(
     flow_cookie: Annotated[str | None, Cookie(alias=FLOW_COOKIE_NAME)] = None,
 ) -> RedirectResponse:
     """Návrat od poskytovatele: ověří state, zjistí identitu a přihlásí uživatele."""
+    flow = decode_flow(flow_cookie)
+    mode = flow.mode if flow else "login"
     if error:
         # access_denied = uživatel přihlášení u poskytovatele zrušil.
-        return fail("cancelled" if error == "access_denied" else "provider_error")
+        return fail("cancelled" if error == "access_denied" else "provider_error", mode)
 
-    flow = decode_flow(flow_cookie)
     valid = (
         flow is not None
         and flow.provider == provider
@@ -130,20 +136,39 @@ def callback(
     )
     oauth = build_provider(provider, http)
     if not valid or flow is None or code is None:
-        return fail("invalid_state")
+        return fail("invalid_state", mode)
     if oauth is None:
-        return fail("not_configured")
+        return fail("not_configured", mode)
 
     try:
         identity = oauth.fetch_identity(
             code=code, redirect_uri=callback_url(provider), code_verifier=flow.code_verifier
         )
-        _, raw_refresh_token = service.login_with_identity(db, identity)
     except OAuthProviderError:
-        return fail("provider_error")
+        return fail("provider_error", flow.mode)
+
+    if flow.mode == "connect":
+        return finish_connect(db, flow.user_id, flow.next, identity)
+
+    try:
+        _, raw_refresh_token = service.login_with_identity(db, identity)
     except service.OAuthLoginError as exc:
         return fail(exc.code)
 
     response = redirect_to_app(flow.next)
     set_refresh_cookie(response, raw_refresh_token)
     return response
+
+
+def finish_connect(
+    db: Session, user_id: str | None, next_path: str, identity: OAuthIdentity
+) -> RedirectResponse:
+    """Dokončí připojení GitHubu k uživateli, který ho zahájil (stránka Můj účet)."""
+    user = db.get(User, uuid.UUID(user_id)) if user_id else None
+    if user is None or not user.is_active:
+        return fail("invalid_state", "connect")
+    try:
+        service.connect_github(db, user, identity)
+    except service.OAuthLoginError as exc:
+        return fail(exc.code, "connect")
+    return redirect_to_app(next_path)

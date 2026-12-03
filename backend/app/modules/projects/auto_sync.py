@@ -11,7 +11,8 @@ Když běží víc procesů backendu, kolo provede vždy jen jeden – drží z�
 
 import asyncio
 import logging
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -23,8 +24,8 @@ from app.core.errors import AppError
 from app.modules.projects.github_client import (
     GitHubClient,
     GitHubRateLimitError,
+    GitHubTokenRejectedError,
     GitHubUnavailableError,
-    get_github_client,
 )
 from app.modules.projects.models import Project
 from app.modules.projects.service import refresh_project
@@ -62,21 +63,38 @@ def stale_projects(db: Session, older_than: datetime, limit: int) -> list[Projec
     )
 
 
+ClientFor = Callable[[Project], AbstractContextManager[GitHubClient]]
+
+
 def sync_stale_projects(
     db: Session,
-    github: GitHubClient,
+    github: GitHubClient | ClientFor,
     *,
     interval: timedelta,
     batch_size: int,
     now: datetime | None = None,
 ) -> AutoSyncReport:
-    """Jedno kolo automatické aktualizace."""
+    """Jedno kolo automatické aktualizace.
+
+    github je klient pro všechny projekty, nebo funkce, která pro projekt vrátí klienta
+    (s tokenem autora, má-li připojený GitHub – aktualizace pak jde z jeho limitu).
+    """
+    client_for: ClientFor = github if callable(github) else (lambda _: nullcontext(github))
     now = now or datetime.now(UTC)
     report = AutoSyncReport()
     for project in stale_projects(db, now - interval, batch_size):
-        project_id, name = project.id, project.full_name
+        project_id, owner_id, name = project.id, project.owner_id, project.full_name
         try:
-            changed = refresh_project(db, github, project)
+            with client_for(project) as client:
+                changed = refresh_project(db, client, project)
+        except GitHubTokenRejectedError:
+            # Autor zrušil přístup – odpojíme jeho GitHub, příště se použije sdílený limit.
+            db.rollback()
+            from app.modules.github_account.service import disconnect
+
+            disconnect(db, owner_id)
+            logger.info("Token GitHubu autora projektu %s už neplatí – odpojen", name)
+            continue
         except (GitHubRateLimitError, GitHubUnavailableError) as exc:
             # Problém GitHubu, ne projektu – zbytek počká na další kolo.
             db.rollback()
@@ -101,31 +119,34 @@ def sync_stale_projects(
     return report
 
 
-@contextmanager
-def _github_client():
-    # get_github_client je FastAPI dependency (generátor) – použijeme ji i mimo požadavek.
-    yield from get_github_client()
-
-
 def run_auto_sync_once(
     settings: Settings, engine: Engine, github: GitHubClient | None = None
 ) -> AutoSyncReport | None:
-    """Jedno kolo. Vrátí None, pokud právě běží kolo v jiném procesu."""
+    """Jedno kolo. Vrátí None, pokud právě běží kolo v jiném procesu.
+
+    Bez zadaného klienta se pro každý projekt použije token jeho autora (připojený GitHub),
+    jinak sdílený limit serveru.
+    """
+    from app.modules.github_account.service import github_client_for
+
     with engine.connect() as lock_connection:
         locked = lock_connection.scalar(text("SELECT pg_try_advisory_lock(:id)"), {"id": LOCK_ID})
         if not locked:
             return None
         try:
             with Session(bind=engine, expire_on_commit=False) as db:
-                interval = timedelta(minutes=settings.auto_sync_interval_minutes)
-                if github is not None:
-                    return sync_stale_projects(
-                        db, github, interval=interval, batch_size=settings.auto_sync_batch_size
-                    )
-                with _github_client() as client:
-                    return sync_stale_projects(
-                        db, client, interval=interval, batch_size=settings.auto_sync_batch_size
-                    )
+
+                @contextmanager
+                def owner_client(project: Project) -> Iterator[GitHubClient]:
+                    with github_client_for(db, project.owner_id) as client:
+                        yield client
+
+                return sync_stale_projects(
+                    db,
+                    github if github is not None else owner_client,
+                    interval=timedelta(minutes=settings.auto_sync_interval_minutes),
+                    batch_size=settings.auto_sync_batch_size,
+                )
         finally:
             lock_connection.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": LOCK_ID})
             lock_connection.commit()

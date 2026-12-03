@@ -40,6 +40,9 @@ erDiagram
         varchar email
         varchar login
         timestamptz last_login_at
+        text access_token_encrypted "token GitHubu (zašifrovaný)"
+        varchar token_scope
+        timestamptz token_updated_at
         timestamptz created_at
     }
     refresh_tokens {
@@ -195,6 +198,9 @@ Propojení uživatele s účtem na GitHubu nebo Googlu. Jeden uživatel může m
 | `email` | `varchar(255)` | | ověřený e-mail u poskytovatele (při posledním přihlášení) |
 | `login` | `varchar(255)` | | přezdívka u poskytovatele |
 | `last_login_at` | `timestamptz` | | poslední přihlášení tímto účtem |
+| `access_token_encrypted` | `text` | | přístupový token připojeného GitHubu, zašifrovaný (Fernet); `NULL` = nepřipojeno |
+| `token_scope` | `varchar(255)` | | oprávnění tokenu (`read:user,user:email`) |
+| `token_updated_at` | `timestamptz` | | kdy byl GitHub připojen |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas propojení |
 
 Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes OAuth nemá heslo
@@ -238,6 +244,7 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 | `0004` | sledovaná větev a commit projektu, čas poslední aktualizace |
 | `0005` | chyba poslední automatické aktualizace |
 | `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
+| `0007` | připojený GitHub: zašifrovaný token u propojeného účtu |
 
 ```bash
 cd backend

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.crypto import encrypt_secret
 from app.modules.auth import refresh_tokens
 from app.modules.oauth.models import OAuthAccount
 from app.modules.oauth.providers import OAuthIdentity
@@ -41,6 +42,15 @@ def unique_username(db: Session, hint: str | None) -> str:
         number += 1
         candidate = f"{base}{number}"
     return candidate
+
+
+def store_token(account: OAuthAccount, identity: OAuthIdentity) -> None:
+    """Uloží (zašifrovaný) přístupový token GitHubu – tím je GitHub připojený."""
+    if identity.provider != "github" or not identity.access_token:
+        return
+    account.access_token_encrypted = encrypt_secret(identity.access_token)
+    account.token_scope = identity.scope
+    account.token_updated_at = datetime.now(UTC)
 
 
 def find_account(db: Session, identity: OAuthIdentity) -> OAuthAccount | None:
@@ -89,6 +99,8 @@ def login_with_identity(db: Session, identity: OAuthIdentity) -> tuple[User, str
     account.email = identity.email
     account.login = identity.username_hint
     account.last_login_at = datetime.now(UTC)
+    # Přihlášení přes GitHub zároveň připojí GitHub (vlastní limit API, seznam repozitářů).
+    store_token(account, identity)
     try:
         _, raw_refresh_token = refresh_tokens.issue(db, user)
         db.commit()
@@ -97,3 +109,35 @@ def login_with_identity(db: Session, identity: OAuthIdentity) -> tuple[User, str
         db.rollback()
         raise OAuthLoginError("try_again") from exc
     return user, raw_refresh_token
+
+
+def connect_github(db: Session, user: User, identity: OAuthIdentity) -> OAuthAccount:
+    """Připojí GitHub k přihlášenému uživateli (uloží token k jeho propojenému účtu).
+
+    Účet GitHubu propojený s jiným uživatelem připojit nejde. Když měl uživatel připojený
+    jiný účet GitHubu, nahradí se novým.
+    """
+    if identity.provider != "github" or not identity.access_token:
+        raise OAuthLoginError("provider_error")
+    account = find_account(db, identity)
+    if account is not None and account.user_id != user.id:
+        raise OAuthLoginError("github_linked_elsewhere")
+    if account is None:
+        account = db.scalar(
+            select(OAuthAccount).where(
+                OAuthAccount.user_id == user.id, OAuthAccount.provider == "github"
+            )
+        )
+        if account is None:
+            account = OAuthAccount(user_id=user.id, provider="github")
+            db.add(account)
+        account.provider_user_id = identity.provider_user_id
+    account.email = identity.email
+    account.login = identity.username_hint
+    store_token(account, identity)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise OAuthLoginError("try_again") from exc
+    return account

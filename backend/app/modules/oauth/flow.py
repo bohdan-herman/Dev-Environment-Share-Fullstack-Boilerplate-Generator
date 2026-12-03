@@ -33,6 +33,9 @@ class OAuthFlow:
     state: str
     code_verifier: str
     next: str
+    # login = přihlášení / registrace; connect = připojení GitHubu k přihlášenému uživateli.
+    mode: str = "login"
+    user_id: str | None = None
 
 
 def safe_next(value: str | None) -> str:
@@ -48,12 +51,16 @@ def code_challenge(code_verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-def new_flow(provider: str, next_url: str | None) -> OAuthFlow:
+def new_flow(
+    provider: str, next_url: str | None, *, mode: str = "login", user_id: str | None = None
+) -> OAuthFlow:
     return OAuthFlow(
         provider=provider,
         state=secrets.token_urlsafe(32),
         code_verifier=secrets.token_urlsafe(64),
         next=safe_next(next_url),
+        mode=mode,
+        user_id=user_id,
     )
 
 
@@ -66,6 +73,8 @@ def encode_flow(flow: OAuthFlow, now: datetime | None = None) -> str:
         "state": flow.state,
         "verifier": flow.code_verifier,
         "next": flow.next,
+        "mode": flow.mode,
+        "user": flow.user_id,
         "exp": now + FLOW_LIFETIME,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
@@ -85,6 +94,8 @@ def decode_flow(token: str | None) -> OAuthFlow | None:
             state=claims["state"],
             code_verifier=claims["verifier"],
             next=safe_next(claims.get("next")),
+            mode="connect" if claims.get("mode") == "connect" else "login",
+            user_id=claims.get("user"),
         )
     except (jwt.PyJWTError, KeyError):
         return None

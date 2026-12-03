@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import create_access_token
 from app.main import create_app
+from app.modules.github_account.dependencies import get_user_github_client
 from app.modules.projects.github_client import (
     BranchInfo,
     BranchNotFoundError,
@@ -24,7 +25,6 @@ from app.modules.projects.github_client import (
     RepositoryNotFoundError,
     RepoTree,
     TreeEntry,
-    get_github_client,
 )
 from app.modules.projects.models import Project
 from app.modules.projects.url_parser import RepoRef
@@ -113,7 +113,7 @@ def github() -> FakeGitHub:
 def api(settings: Settings, db_session: Session, github: FakeGitHub) -> Iterator[TestClient]:
     app = create_app(settings)
     app.dependency_overrides[get_db] = lambda: db_session
-    app.dependency_overrides[get_github_client] = lambda: github
+    app.dependency_overrides[get_user_github_client] = lambda: github
     with TestClient(app) as client:
         yield client
 

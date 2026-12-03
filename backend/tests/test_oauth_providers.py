@@ -128,6 +128,7 @@ def test_github_identity_prefers_primary_verified_email(
         email="octo@example.cz",
         email_verified=True,
         username_hint="octocat",
+        access_token="gho_token",
     )
     sent = parse_qs(token.calls.last.request.content.decode())
     assert sent["code"] == ["kod"]

@@ -36,6 +36,14 @@ class BranchNotFoundError(NotFoundError):
     message = "Tato větev v repozitáři neexistuje."
 
 
+class GitHubTokenRejectedError(AppError):
+    """GitHub odmítl token (uživatel ho zrušil nebo odinstaloval aplikaci)."""
+
+    status_code = 409
+    code = "github_reconnect_required"
+    message = "Připojení ke GitHubu přestalo platit. Připojte GitHub znovu na stránce Můj účet."
+
+
 class GitHubRateLimitError(AppError):
     status_code = 503
     code = "github_rate_limited"
@@ -74,6 +82,28 @@ class CommitInfo:
     message: str
     author: str | None
     date: datetime | None
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    """Limit požadavků na GitHub API pro token (nebo IP adresu bez tokenu)."""
+
+    limit: int
+    remaining: int
+    reset_at: datetime
+
+
+@dataclass(frozen=True)
+class UserRepository:
+    """Veřejný repozitář připojeného uživatele."""
+
+    full_name: str
+    html_url: str
+    description: str | None
+    language: str | None
+    stars: int
+    updated_at: datetime | None
+    fork: bool
 
 
 @dataclass(frozen=True)
@@ -162,6 +192,8 @@ class GitHubClient:
             return None
         if status_results and response.status_code in status_results:
             return status_results[response.status_code]
+        if response.status_code == 401:
+            raise GitHubTokenRejectedError()
         if _is_rate_limited(response):
             raise GitHubRateLimitError(details=_rate_limit_details(response))
         # 403 bez vyčerpaného limitu a 451 = repozitář je zablokovaný (např. DMCA).
@@ -243,6 +275,51 @@ class GitHubClient:
             raise GitHubUnavailableError() from exc
         return sorted(branches, key=lambda branch: branch.name.lower())
 
+    def get_rate_limit(self) -> RateLimit:
+        """Kolik požadavků zbývá (dotaz se do limitu nepočítá)."""
+        data = self._get("/rate_limit") or {}
+        try:
+            core = data["resources"]["core"]
+            return RateLimit(
+                limit=int(core["limit"]),
+                remaining=int(core["remaining"]),
+                reset_at=datetime.fromtimestamp(int(core["reset"]), tz=UTC),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GitHubUnavailableError() from exc
+
+    def list_user_repositories(self) -> list[UserRepository]:
+        """Veřejné repozitáře přihlášeného uživatele (podle tokenu), naposledy změněné první."""
+        data = self._request(
+            "/user/repos",
+            params={
+                "visibility": "public",
+                "affiliation": "owner,collaborator,organization_member",
+                "sort": "pushed",
+                "per_page": 100,
+            },
+        )
+        if not isinstance(data, list):
+            raise GitHubUnavailableError()
+        try:
+            return [
+                UserRepository(
+                    full_name=item["full_name"],
+                    html_url=item["html_url"],
+                    description=item.get("description") or None,
+                    language=item.get("language"),
+                    stars=int(item.get("stargazers_count") or 0),
+                    updated_at=datetime.fromisoformat(item["pushed_at"])
+                    if item.get("pushed_at")
+                    else None,
+                    fork=bool(item.get("fork")),
+                )
+                for item in data
+                if not item.get("private")
+            ]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GitHubUnavailableError() from exc
+
     def get_tree(self, ref: RepoRef, commit: str) -> RepoTree:
         """Celý strom souborů commitu nebo větve (rekurzivně).
 
@@ -281,16 +358,21 @@ class GitHubClient:
             raise GitHubUnavailableError() from exc
 
 
-def create_http_client() -> httpx.Client:
-    """HTTP klient s adresou, hlavičkami a timeoutem podle konfigurace."""
+def create_http_client(token: str | None = None) -> httpx.Client:
+    """HTTP klient s adresou, hlavičkami a timeoutem podle konfigurace.
+
+    token = přístupový token uživatele (připojený GitHub); jinak se použije serverový
+    GITHUB_TOKEN, a když ani ten není, jde se na GitHub bez tokenu (limit 60/h).
+    """
     settings = get_settings()
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": API_VERSION,
         "User-Agent": USER_AGENT,
     }
-    if settings.github_token:
-        headers["Authorization"] = f"Bearer {settings.github_token}"
+    token = token or settings.github_token
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     return httpx.Client(
         base_url=settings.github_api_url,
         headers=headers,
