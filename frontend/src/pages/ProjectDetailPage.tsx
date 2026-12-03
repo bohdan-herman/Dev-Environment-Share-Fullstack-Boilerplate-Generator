@@ -209,7 +209,8 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
       {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř. */}
       <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
         <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
-          <Reveal delay={0.1}>
+          {/* Nad ostatními panely – seznam větví z karty se překrývá přes panel pod ní. */}
+          <Reveal delay={0.1} className="relative z-20">
             <CodeVersion project={project} canEdit={isOwner} onUpdated={setProject} />
           </Reveal>
           <Reveal delay={0.15} className="flex min-h-0 flex-1 flex-col">

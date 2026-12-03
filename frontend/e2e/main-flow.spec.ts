@@ -92,8 +92,7 @@ test('hlavní cesta: registrace, přihlášení, přidání, detail a smazání 
   await expect(page.getByText('Projekt je aktuální.')).toBeVisible()
 
   await version.getByRole('button', { name: 'Změnit větev' }).click()
-  await version.getByLabel('Větev').selectOption('vyvoj')
-  await version.getByRole('button', { name: 'Přepnout' }).click()
+  await version.getByRole('option', { name: /vyvoj/ }).click()
   await expect(page.getByText('Projekt teď sleduje větev vyvoj.')).toBeVisible()
   await expect(version).toContainText('Ukázkový commit ve větvi vyvoj')
 

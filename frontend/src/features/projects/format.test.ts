@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatNumber, formatSize, licenseLabel, validateRepoUrl } from './format'
+import {
+  formatNumber,
+  formatRelative,
+  formatSize,
+  initials,
+  licenseLabel,
+  validateRepoUrl,
+} from './format'
 
 describe('formátování', () => {
   it.each([
@@ -42,5 +49,33 @@ describe('validateRepoUrl', () => {
     ['fastapi/fastapi', 'na GitHubu'],
   ])('odmítne "%s"', (url, message) => {
     expect(validateRepoUrl(url)).toContain(message)
+  })
+})
+
+describe('relativní čas a iniciály', () => {
+  const NOW = new Date('2026-12-03T12:00:00Z').getTime()
+  const at = (offsetSeconds: number) => new Date(NOW + offsetSeconds * 1000).toISOString()
+
+  it.each([
+    [-20, 'právě teď'],
+    [-5 * 60, 'před 5 minutami'],
+    [-3 * 3600, 'před 3 hodinami'],
+    [-24 * 3600, 'včera'],
+    [-10 * 24 * 3600, 'minulý týden'],
+    [-20 * 24 * 3600, 'před 3 týdny'],
+    [6 * 3600, 'za 6 hodin'],
+    [30, 'za chvíli'],
+  ])('%i s → %s', (offset, expected) => {
+    expect(formatRelative(at(offset), NOW)).toBe(expected)
+  })
+
+  it.each([
+    ['Denis Řezníček', 'DŘ'],
+    ['octocat', 'O'],
+    ['  Jan  Novák  Starší ', 'JS'],
+    [null, '?'],
+    ['', '?'],
+  ])('%s → %s', (name, expected) => {
+    expect(initials(name)).toBe(expected)
   })
 })

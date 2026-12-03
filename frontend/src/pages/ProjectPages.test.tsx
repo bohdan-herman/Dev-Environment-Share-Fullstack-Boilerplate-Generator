@@ -387,7 +387,7 @@ describe('ProjectDetailPage – verze kódu', () => {
     ).toHaveAttribute('href', PROJECT.commit_url)
     expect(version).toHaveTextContent('Oprava nápovědy příkazů')
     expect(version).toHaveTextContent('Sebastián Ramírez')
-    expect(version).toHaveTextContent(/Načteno z GitHubu/)
+    expect(version).toHaveTextContent(/Zkontrolováno/)
   })
 
   it('projekt bez známého commitu vyzve k aktualizaci', async () => {
@@ -443,13 +443,17 @@ describe('ProjectDetailPage – verze kódu', () => {
     const version = await openVersion()
 
     await user.click(within(version).getByRole('button', { name: 'Změnit větev' }))
-    await user.selectOptions(await within(version).findByLabelText('Větev'), 'dev')
-    await user.click(within(version).getByRole('button', { name: 'Přepnout' }))
+    const list = await within(version).findByRole('listbox', { name: 'Větve' })
+    expect(within(list).getByRole('option', { name: /master/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await user.click(within(list).getByRole('option', { name: /dev/ }))
 
     expect(await screen.findByText('Projekt teď sleduje větev dev.')).toBeInTheDocument()
     const index = fetchMock.mock.calls.findIndex(([url]) => url === `${DETAIL}/sync`)
     expect(fetchCall(fetchMock, index).body).toEqual({ branch: 'dev' })
-    expect(within(version).queryByRole('button', { name: 'Přepnout' })).not.toBeInTheDocument()
+    expect(within(version).queryByRole('listbox')).not.toBeInTheDocument()
     expect(version).not.toHaveTextContent('výchozí')
   })
 
@@ -463,6 +467,25 @@ describe('ProjectDetailPage – verze kódu', () => {
     await userEvent.click(within(version).getByRole('button', { name: 'Aktualizovat' }))
 
     expect(await within(version).findByRole('alert')).toHaveTextContent('GitHub dočasně omezil')
+  })
+
+  it('seznam větví se zavře klávesou Escape bez přepnutí', async () => {
+    const fetchMock = mockApi({
+      [DETAIL]: { status: 200, body: PROJECT },
+      [`${DETAIL}/branches`]: {
+        status: 200,
+        body: [{ name: 'master', sha: PROJECT.commit_sha, is_default: true, is_current: true }],
+      },
+    })
+    const user = userEvent.setup()
+    const version = await openVersion()
+
+    await user.click(within(version).getByRole('button', { name: 'Změnit větev' }))
+    await within(version).findByRole('listbox', { name: 'Větve' })
+    await user.keyboard('{Escape}')
+
+    expect(within(version).queryByRole('listbox')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === `${DETAIL}/sync`)).toBe(false)
   })
 
   it('cizí zveřejněný projekt nejde aktualizovat ani přepnout', async () => {

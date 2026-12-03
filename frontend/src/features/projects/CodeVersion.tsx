@@ -1,14 +1,14 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listBranches, syncProject, type BranchInfo, type ProjectDetail } from '../../api/projects'
-import { ClockIcon, RefreshIcon } from '../../components/icons'
+import { BranchIcon, ExternalIcon, RefreshIcon } from '../../components/icons'
 import { Alert } from '../../components/ui/Alert'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
+import { Spinner } from '../../components/ui/Spinner'
+import { cn } from '../../lib/cn'
 import { formErrorMessage } from '../auth/validation'
 import { useToast } from '../toast/useToast'
-import { formatDateTime, shortSha } from './format'
+import { formatDateTime, formatRelative, initials, shortSha } from './format'
 
 interface CodeVersionProps {
   project: ProjectDetail
@@ -18,8 +18,8 @@ interface CodeVersionProps {
 }
 
 /**
- * Verze kódu, ze které je projekt načtený: sledovaná větev a její commit.
- * Autor může projekt znovu načíst z GitHubu (Aktualizovat) nebo přepnout větev.
+ * Verze kódu, ze které je projekt načtený: sledovaná větev a její poslední commit.
+ * Autor může projekt znovu načíst z GitHubu nebo přepnout větev.
  */
 export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
   const { showToast } = useToast()
@@ -40,10 +40,8 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
       } else {
         showToast('Projekt je aktuální.', 'info')
       }
-      return true
     } catch (caught) {
       setError(formErrorMessage(caught))
-      return false
     } finally {
       setSyncing(false)
     }
@@ -51,16 +49,38 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
 
   return (
     <Card as="section" aria-labelledby="verze-kodu" className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 id="verze-kodu" className="font-semibold">
           Verze kódu
         </h2>
-        {canEdit && (
-          <Button variant="secondary" size="sm" loading={syncing} onClick={() => void sync()}>
-            {!syncing && <RefreshIcon className="size-4" />}
-            {syncing ? 'Aktualizuji…' : 'Aktualizovat'}
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {canEdit ? (
+            <BranchPicker
+              projectId={project.id}
+              current={project.branch}
+              isDefault={project.branch === project.default_branch}
+              disabled={syncing}
+              onSelect={(branch) => void sync(branch)}
+            />
+          ) : (
+            <BranchChip
+              branch={project.branch}
+              isDefault={project.branch === project.default_branch}
+            />
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => void sync()}
+              disabled={syncing}
+              aria-label="Aktualizovat"
+              title="Načíst nejnovější commit z GitHubu"
+              className="border-border text-fg-muted hover:text-fg hover:bg-surface grid size-9 place-items-center rounded-lg border transition-colors disabled:opacity-60"
+            >
+              <RefreshIcon className={cn('size-4', syncing && 'animate-spin')} />
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <Alert variant="error">{error}</Alert>}
@@ -70,163 +90,241 @@ export function CodeVersion({ project, canEdit, onUpdated }: CodeVersionProps) {
         </Alert>
       )}
 
-      <dl className="grid gap-3">
-        <div>
-          <dt className="text-fg-subtle text-xs">Větev</dt>
-          <dd className="flex flex-wrap items-center gap-2 font-medium">
-            <code>{project.branch}</code>
-            {project.branch === project.default_branch && <Badge>výchozí</Badge>}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-fg-subtle text-xs">Poslední commit</dt>
-          <dd>
-            {project.commit_sha ? (
-              <CommitLine project={project} />
-            ) : (
-              <span className="text-fg-muted text-sm">
-                Commit zatím není známý – načtěte projekt tlačítkem Aktualizovat.
-              </span>
-            )}
-          </dd>
-        </div>
-      </dl>
+      {project.commit_sha ? (
+        <CommitCard project={project} />
+      ) : (
+        <p className="border-border text-fg-muted rounded-lg border border-dashed px-3 py-4 text-sm">
+          Commit zatím není známý – načtěte projekt tlačítkem Aktualizovat.
+        </p>
+      )}
 
-      <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <div className="text-fg-subtle flex flex-col gap-0.5 text-xs">
-          <p>Načteno z GitHubu {formatDateTime(project.synced_at)}</p>
-          {project.next_sync_at && (
-            <p className="flex items-center gap-1">
-              <ClockIcon className="size-3.5" />
-              {nextSyncLabel(project.next_sync_at)}
-            </p>
-          )}
-        </div>
-        {canEdit && (
-          <BranchSwitcher
-            projectId={project.id}
-            current={project.branch}
-            disabled={syncing}
-            onSwitch={sync}
-          />
-        )}
-      </div>
+      <SyncStatus project={project} />
     </Card>
   )
 }
 
-/** Text k příští automatické aktualizaci (ta probíhá na serveru podle plánu). */
-function nextSyncLabel(iso: string): string {
-  return new Date(iso).getTime() <= Date.now()
-    ? 'Automatická kontrola proběhne v nejbližších minutách'
-    : `Další automatická kontrola ${formatDateTime(iso)}`
+function BranchChip({ branch, isDefault }: { branch: string; isDefault: boolean }) {
+  return (
+    <span className="border-border bg-surface inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
+      <BranchIcon className="text-fg-subtle size-4 shrink-0" />
+      <code className="truncate">{branch}</code>
+      {isDefault && <span className="text-fg-subtle text-xs">výchozí</span>}
+    </span>
+  )
 }
 
-function CommitLine({ project }: { project: ProjectDetail }) {
+/** Poslední commit: autor, zpráva, kdy a odkaz na GitHub. */
+function CommitCard({ project }: { project: ProjectDetail }) {
   const sha = project.commit_sha!
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-2">
-        <a
-          href={project.commit_url ?? undefined}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-link shrink-0 font-mono text-sm hover:underline"
-          aria-label={`Commit ${shortSha(sha)} na GitHubu`}
-        >
-          {shortSha(sha)}
-        </a>
-        <span className="truncate font-medium" title={project.commit_message ?? undefined}>
+    <div className="bg-surface flex gap-3 rounded-lg p-3">
+      <span
+        aria-hidden="true"
+        className="from-primary to-accent text-on-primary grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br text-xs font-bold"
+      >
+        {initials(project.commit_author)}
+      </span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="line-clamp-2 text-sm font-medium" title={project.commit_message ?? undefined}>
           {project.commit_message || 'Bez popisu'}
-        </span>
+        </p>
+        <p className="text-fg-subtle flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+          {project.commit_author && <span>{project.commit_author}</span>}
+          {project.commit_date && (
+            <>
+              <span aria-hidden="true">·</span>
+              <time dateTime={project.commit_date} title={formatDateTime(project.commit_date)}>
+                {formatRelative(project.commit_date)}
+              </time>
+            </>
+          )}
+          <a
+            href={project.commit_url ?? undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Commit ${shortSha(sha)} na GitHubu`}
+            className="border-border bg-surface-raised text-link hover:border-primary/50 ml-auto inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono"
+          >
+            {shortSha(sha)}
+            <ExternalIcon className="size-3" />
+          </a>
+        </p>
       </div>
-      <p className="text-fg-subtle text-xs">
-        {[project.commit_author, project.commit_date && formatDateTime(project.commit_date)]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
     </div>
   )
 }
 
-interface BranchSwitcherProps {
-  projectId: string
-  current: string
-  disabled: boolean
-  onSwitch: (branch: string) => Promise<boolean>
+/** Kdy se projekt naposledy načetl a kdy proběhne další automatická kontrola. */
+function SyncStatus({ project }: { project: ProjectDetail }) {
+  const healthy = !project.sync_error
+  return (
+    <p className="text-fg-subtle flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+      <span
+        aria-hidden="true"
+        className={cn('size-1.5 rounded-full', healthy ? 'bg-success' : 'bg-danger')}
+      />
+      <span title={formatDateTime(project.synced_at)}>
+        Zkontrolováno {formatRelative(project.synced_at)}
+      </span>
+      {project.next_sync_at && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span title={formatDateTime(project.next_sync_at)}>
+            {nextSyncLabel(project.next_sync_at)}
+          </span>
+        </>
+      )}
+    </p>
+  )
 }
 
-/** Výběr jiné větve. Seznam větví se načte z GitHubu až na vyžádání (šetří limit požadavků). */
-function BranchSwitcher({ projectId, current, disabled, onSwitch }: BranchSwitcherProps) {
-  const selectId = useId()
+function nextSyncLabel(iso: string): string {
+  return new Date(iso).getTime() <= Date.now()
+    ? 'Další automatická kontrola brzy'
+    : `Další automatická kontrola ${formatRelative(iso)}`
+}
+
+interface BranchPickerProps {
+  projectId: string
+  current: string
+  isDefault: boolean
+  disabled: boolean
+  onSelect: (branch: string) => void
+}
+
+/**
+ * Tlačítko s názvem větve; po kliknutí se otevře seznam větví (načte se z GitHubu až teď,
+ * šetří to limit požadavků). Výběrem se větev rovnou přepne.
+ */
+function BranchPicker({ projectId, current, isDefault, disabled, onSelect }: BranchPickerProps) {
+  const container = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
   const [branches, setBranches] = useState<BranchInfo[] | null>(null)
-  const [selected, setSelected] = useState(current)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
-  async function open() {
-    setLoading(true)
-    setError(null)
-    try {
-      const list = await listBranches(projectId)
-      setBranches(list)
-      setSelected(current)
-    } catch (caught) {
-      setError(formErrorMessage(caught))
-    } finally {
-      setLoading(false)
+  // Zavřít kliknutím mimo seznam nebo klávesou Escape.
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: MouseEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false)
     }
-  }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (selected === current) {
-      setBranches(null)
+  async function toggle() {
+    if (open) {
+      setOpen(false)
       return
     }
-    if (await onSwitch(selected)) setBranches(null)
+    setOpen(true)
+    setQuery('')
+    if (branches !== null) return
+    setError(null)
+    try {
+      setBranches(await listBranches(projectId))
+    } catch (caught) {
+      setError(formErrorMessage(caught))
+    }
   }
 
-  if (branches === null) {
-    return (
-      <div className="flex flex-col items-end gap-1">
-        <Button variant="ghost" size="sm" loading={loading} disabled={disabled} onClick={open}>
-          {loading ? 'Načítám větve…' : 'Změnit větev'}
-        </Button>
-        {error && (
-          <p role="alert" className="text-danger text-xs">
-            {error}
-          </p>
-        )}
-      </div>
-    )
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return (branches ?? []).filter((branch) => branch.name.toLowerCase().includes(needle))
+  }, [branches, query])
+
+  function select(branch: string) {
+    setOpen(false)
+    if (branch !== current) onSelect(branch)
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <label htmlFor={selectId} className="text-fg-muted text-sm">
-        Větev
-      </label>
-      <select
-        id={selectId}
-        value={selected}
-        onChange={(event) => setSelected(event.target.value)}
+    <div ref={container} className="relative">
+      <button
+        type="button"
+        onClick={() => void toggle()}
         disabled={disabled}
-        className="border-border bg-surface-raised rounded-lg border px-2 py-1.5 text-sm"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Změnit větev"
+        title="Změnit větev"
+        className="border-border bg-surface hover:border-primary/50 inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm transition-colors disabled:opacity-60"
       >
-        {branches.map((branch) => (
-          <option key={branch.name} value={branch.name}>
-            {branch.name}
-            {branch.is_default ? ' (výchozí)' : ''}
-          </option>
-        ))}
-      </select>
-      <Button type="submit" size="sm" loading={disabled}>
-        Přepnout
-      </Button>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setBranches(null)}>
-        Zrušit
-      </Button>
-    </form>
+        <BranchIcon className="text-fg-subtle size-4 shrink-0" />
+        <code className="truncate">{current}</code>
+        {isDefault && <span className="text-fg-subtle text-xs">výchozí</span>}
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="text-fg-subtle size-3.5 shrink-0">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth={2} />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="border-border bg-surface-raised absolute top-full right-0 z-20 mt-2 flex w-72 flex-col overflow-hidden rounded-xl border shadow-xl">
+          {branches === null && !error && (
+            <p className="text-fg-muted flex items-center gap-2 px-3 py-3 text-sm">
+              <Spinner size="sm" decorative />
+              Načítám větve…
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-danger px-3 py-3 text-sm">
+              {error}
+            </p>
+          )}
+          {branches !== null && (
+            <>
+              {branches.length > 6 && (
+                <input
+                  type="search"
+                  aria-label="Hledat větev"
+                  placeholder="Hledat větev…"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="border-border bg-surface border-b px-3 py-2 text-sm outline-none"
+                  autoFocus
+                />
+              )}
+              <ul role="listbox" aria-label="Větve" className="max-h-64 overflow-auto py-1">
+                {filtered.map((branch) => (
+                  <li key={branch.name} role="none">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={branch.name === current}
+                      onClick={() => select(branch.name)}
+                      className={cn(
+                        'hover:bg-surface flex w-full items-center gap-2 px-3 py-2 text-left text-sm',
+                        branch.name === current && 'text-link font-medium',
+                      )}
+                    >
+                      <span aria-hidden="true" className="w-4 shrink-0">
+                        {branch.name === current ? '✓' : ''}
+                      </span>
+                      <code className="truncate">{branch.name}</code>
+                      {branch.is_default && (
+                        <span className="text-fg-subtle ml-auto text-xs">výchozí</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+                {filtered.length === 0 && (
+                  <li role="none" className="text-fg-subtle px-3 py-2 text-sm">
+                    Žádná větev neodpovídá.
+                  </li>
+                )}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
