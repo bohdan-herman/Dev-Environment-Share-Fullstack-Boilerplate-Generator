@@ -1,0 +1,172 @@
+# Průběžná integrace – při každém pushi do dev/main a u pull requestů
+# zkontroluje kód (lint, formát), spustí testy backendu i frontendu
+# a end-to-end testy celé aplikace ve skutečném prohlížeči.
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+# Nový push zruší ještě běžící kontrolu stejné větve.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (lint, migrace, testy)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: devshare
+          POSTGRES_PASSWORD: devshare
+          POSTGRES_DB: devshare
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devshare -d devshare"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://devshare:devshare@localhost:5432/devshare
+      TEST_DATABASE_URL: postgresql+psycopg://devshare:devshare@localhost:5432/devshare_test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: '3.12'
+          activate-environment: true
+          working-directory: backend
+
+      - name: Instalace závislostí
+        run: uv pip install -r pyproject.toml --extra dev
+
+      - name: Lint (Ruff)
+        run: ruff check .
+
+      - name: Kontrola formátu (Ruff)
+        run: ruff format --check .
+
+      - name: Vytvoření testovací databáze
+        run: PGPASSWORD=devshare psql -h localhost -U devshare -d devshare -c "CREATE DATABASE devshare_test"
+
+      - name: Migrace databáze
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Testy (pytest)
+        run: pytest
+
+  frontend:
+    name: Frontend (lint, testy, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalace závislostí
+        run: npm ci
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Kontrola formátu (Prettier)
+        run: npm run format:check
+
+      - name: Typová kontrola
+        run: npm run typecheck
+
+      - name: Testy (Vitest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: End-to-end testy (Playwright)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: devshare
+          POSTGRES_PASSWORD: devshare
+          POSTGRES_DB: devshare
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devshare -d devshare"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      CI: true
+      E2E_DATABASE_URL: postgresql+psycopg://devshare:devshare@localhost:5432/devshare_e2e
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: '3.12'
+          activate-environment: true
+          working-directory: backend
+
+      - name: Instalace závislostí backendu
+        working-directory: backend
+        run: uv pip install -r pyproject.toml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalace závislostí frontendu a prohlížeče
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: End-to-end testy
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Záznam z neúspěšných testů
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
