@@ -211,6 +211,14 @@ def create_http_client() -> httpx.Client:
 
 
 def get_github_client() -> Iterator[GitHubClient]:
-    """FastAPI dependency – klient pro jeden požadavek, po něm se spojení zavře."""
+    """FastAPI dependency – klient pro jeden požadavek, po něm se spojení zavře.
+
+    S GITHUB_FAKE=true vrací falešný GitHub pro end-to-end testy.
+    """
+    if get_settings().github_fake:
+        from app.modules.projects.github_fake import FakeGitHubClient
+
+        yield FakeGitHubClient()  # type: ignore[misc]
+        return
     with create_http_client() as http:
         yield GitHubClient(http)

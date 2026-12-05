@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     github_api_url: str = "https://api.github.com"
     github_token: str | None = None
     github_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    # Falešný GitHub pro end-to-end testy (app/modules/projects/github_fake.py).
+    github_fake: bool = False
 
     @model_validator(mode="after")
     def check_production_security(self) -> Self:
@@ -65,6 +67,8 @@ class Settings(BaseSettings):
             raise ValueError("V produkci nastavte JWT_SECRET_KEY (alespoň 32 znaků).")
         if self.environment == "production" and not self.refresh_cookie_secure:
             raise ValueError("V produkci musí být REFRESH_COOKIE_SECURE=true.")
+        if self.environment == "production" and self.github_fake:
+            raise ValueError("V produkci nesmí být zapnuté GITHUB_FAKE.")
         if self.refresh_cookie_samesite == "none" and not self.refresh_cookie_secure:
             raise ValueError("REFRESH_COOKIE_SAMESITE=none vyžaduje REFRESH_COOKIE_SECURE=true.")
         return self
