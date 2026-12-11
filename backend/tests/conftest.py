@@ -26,6 +26,14 @@ def fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "bcrypt_rounds", 4)
 
 
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Testy nikdy nepoužijí skutečný klíč ke Claude API z prostředí ani z .env."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", None)
+    monkeypatch.setattr(get_settings(), "ai_fake", False)
+
+
 @pytest.fixture
 def settings() -> Settings:
     """Testovací nastavení nezávislé na lokálním souboru .env."""

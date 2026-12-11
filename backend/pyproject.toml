@@ -15,6 +15,7 @@ dependencies = [
     "pyjwt>=2.10",
     "httpx>=0.28",
     "cryptography>=44.0",
+    "anthropic>=2.25,<3",
 ]
 
 [project.optional-dependencies]

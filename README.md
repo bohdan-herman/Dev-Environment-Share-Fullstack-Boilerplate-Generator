@@ -161,6 +161,12 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `AUTO_SYNC_INTERVAL_MINUTES` | `360` | po kolika minutách se projekt znovu načte |
 | `AUTO_SYNC_CONNECTED_INTERVAL_MINUTES` | `2` | totéž pro projekty autorů s připojeným GitHubem (jejich vlastní limit) |
 | `AUTO_SYNC_BATCH_SIZE` | `25` | nejvýše tolik projektů v jednom kole plánovače |
+| `ANTHROPIC_API_KEY` | prázdné | klíč ke Claude API pro AI analýzu; bez něj zbytek aplikace běží |
+| `AI_MODEL` | `claude-opus-5-6` | model Claude (určuje kvalitu a cenu analýzy) |
+| `AI_EFFORT` | `medium` | jak důkladně model přemýšlí: `low`, `medium`, `high`, `xhigh`, `max` |
+| `AI_MAX_OUTPUT_TOKENS` | `16000` | strop délky jedné odpovědi (chrání před náklady) |
+| `AI_TIMEOUT_SECONDS` | `180` | nejdelší čekání na odpověď |
+| `AI_FAKE` | `false` | falešná AI pro vývoj a testy (v produkci zakázaná) |
 
 ## Přihlášení přes GitHub a Google
 

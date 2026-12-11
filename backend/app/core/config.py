@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -88,10 +88,37 @@ class Settings(BaseSettings):
     auto_sync_connected_interval_minutes: int = Field(default=2, ge=1, le=24 * 60)
     auto_sync_batch_size: int = Field(default=25, ge=1, le=500)
 
+    # Claude API (AI analýza repozitáře). Bez klíče běží zbytek aplikace beze změny.
+    # SecretStr: klíč se neukáže ve výpisu nastavení ani v logu.
+    anthropic_api_key: SecretStr | None = None
+    ai_model: str = Field(default="claude-opus-5-6", min_length=1, max_length=100)
+    # Jak důkladně model přemýšlí – vyšší hodnota je pomalejší a dražší.
+    ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # Strop délky odpovědi včetně přemýšlení (chrání před nečekanými náklady).
+    ai_max_output_tokens: int = Field(default=16_000, ge=1_000, le=64_000)
+    ai_timeout_seconds: float = Field(default=180.0, ge=10, le=600)
+    # Falešná AI pro testy a ukázky bez klíče (v produkci zakázáno).
+    ai_fake: bool = False
+
     @property
     def auto_sync_active(self) -> bool:
         """Plánovač běží? V testech nikdy (nesmí sahat na GitHub ani na data testů)."""
         return self.auto_sync_enabled and self.environment != "test"
+
+    @property
+    def ai_available(self) -> bool:
+        """Lze spustit analýzu? V testech jen s falešnou AI – skutečná stojí peníze."""
+        if self.ai_fake:
+            return True
+        return self.anthropic_api_key is not None and self.environment != "test"
+
+    @field_validator("anthropic_api_key", mode="after")
+    @classmethod
+    def empty_key_is_none(cls, value: SecretStr | None) -> SecretStr | None:
+        """Prázdná hodnota v .env (ANTHROPIC_API_KEY=) znamená, že klíč není nastavený."""
+        if value is None or not value.get_secret_value().strip():
+            return None
+        return SecretStr(value.get_secret_value().strip())
 
     @model_validator(mode="after")
     def check_production_security(self) -> Self:
@@ -106,6 +133,8 @@ class Settings(BaseSettings):
             raise ValueError("V produkci nesmí být zapnuté GITHUB_FAKE.")
         if self.environment == "production" and self.oauth_fake:
             raise ValueError("V produkci nesmí být zapnuté OAUTH_FAKE.")
+        if self.environment == "production" and self.ai_fake:
+            raise ValueError("V produkci nesmí být zapnuté AI_FAKE.")
         if self.refresh_cookie_samesite == "none" and not self.refresh_cookie_secure:
             raise ValueError("REFRESH_COOKIE_SAMESITE=none vyžaduje REFRESH_COOKIE_SECURE=true.")
         return self
