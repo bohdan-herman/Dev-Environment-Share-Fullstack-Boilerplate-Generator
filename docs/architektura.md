@@ -28,7 +28,8 @@ flowchart LR
     BE -.-> DK[Docker<br/>izolované kontejnery]
 ```
 
-Plné čáry označují části, které vznikají ve výstupu 1. Přerušované čáry jsou části dalších výstupů.
+Plné čáry označují části hotové ve výstupu 1. Přerušované čáry jsou části dalších výstupů:
+Claude API ve výstupu 2, Stripe ve výstupu 3 a kontejnery na serveru ve výstupu 4.
 
 ## 2. Modulární monolit
 
@@ -47,8 +48,8 @@ Díky rozdělení do modulů zůstává kód přehledný a v budoucnu lze modul 
 | `auth` | registrace, přihlášení, JWT tokeny, ochrana endpointů | 1 |
 | `users` | uživatelský účet a profil | 1 |
 | `projects` | přidání projektu odkazem, načtení metadat a struktury repozitáře | 1 |
-| `ai` | napojení na Claude API, generování popisu a konfigurace | 2 |
-| `runner` | lokální spuštění, později spuštění v kontejneru na serveru | 2, 4 |
+| `ai` | napojení na Claude API, analýza repozitáře, generování popisu a konfigurace | 2 |
+| `runner` | balíček pro lokální spuštění (výstup 2), spuštění v kontejneru na serveru (výstup 4) | 2, 4 |
 | `feed` | veřejný feed, vyhledávání a filtry | 3 |
 | `social` | hodnocení a komentáře | 3 |
 | `generator` | generátor boilerplate z promptu a formuláře | 3 |
@@ -221,6 +222,91 @@ Uživatel může mít nejvýše `MAX_PROJECTS_PER_USER` projektů (výchozí 20)
 před voláním GitHubu (`403 project_limit_reached`); řádek uživatele se při tom zamkne, takže ani
 souběžná přidání limit nepřekročí. Aktuální stav vrací `GET /api/projects/quota`.
 
+### 3.7 AI analýza repozitáře (návrh, výstup 2)
+
+Analýza vytvoří z uložené struktury a klíčových souborů český popis projektu a konfiguraci ke
+spuštění. Volání Claude API může trvat i desítky sekund, proto běží **na pozadí**: požadavek hned
+vrátí `202 Accepted` a frontend se na stav průběžně ptá.
+
+```mermaid
+sequenceDiagram
+    actor U as Autor projektu
+    participant FE as Frontend
+    participant BE as Backend (ai)
+    participant DB as PostgreSQL
+    participant AI as Claude API
+
+    U->>FE: Analyzovat
+    FE->>BE: POST /api/projects/{id}/analyses
+    BE->>BE: ověří autora, limit a že analýza už neběží
+    BE->>DB: analýza ve stavu pending
+    BE-->>FE: 202 Accepted + id analýzy
+    BE->>DB: stav running
+    BE->>BE: sestaví vstup (výběr souborů, maskování tajných hodnot)
+    BE->>AI: vstup + schéma výsledku
+    AI-->>BE: strukturované údaje o projektu
+    BE->>BE: kontrola údajů, soubory ze šablon, bezpečnostní kontrola
+    BE->>DB: výsledek, spotřeba tokenů, stav succeeded
+    loop dokud analýza běží
+        FE->>BE: GET /api/projects/{id}/analyses/{analysis_id}
+        BE-->>FE: stav, po dokončení výsledek
+    end
+    FE-->>U: popis a konfigurace
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: požadavek přijat
+    pending --> running: úloha začala
+    running --> succeeded: výsledek uložen
+    running --> failed: chyba AI nebo kontroly
+    pending --> failed: restart serveru
+    running --> failed: restart serveru
+    succeeded --> [*]
+    failed --> [*]
+```
+
+| Endpoint | Co dělá |
+|---|---|
+| `POST /api/projects/{id}/analyses` | spustí analýzu (jen autor, nejvýše jedna běžící na projekt) |
+| `GET /api/projects/{id}/analyses` | historie analýz projektu |
+| `GET /api/projects/{id}/analyses/{analysis_id}` | stav a výsledek jedné analýzy |
+| `GET /api/ai/status` | je AI dostupná a kolik analýz uživateli tento měsíc zbývá |
+| `GET`, `PUT /api/projects/{id}/config` | aktuální konfigurace a její ruční úprava autorem |
+
+**AI vrací údaje, soubory skládá server.** Claude odpovídá podle pevného schématu (typ projektu,
+příkazy, porty, proměnné, služby). `Dockerfile`, `docker-compose.yml` a `.env.example` z nich
+vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá se zkontrolovat.
+
+- **Podporované typy:** Node.js, Python a React. U jiných vznikne popis a upozornění,
+  že konfigurace nemusí být úplná.
+- **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu se konfigurace
+  označí jako zastaralá; nová analýza se sama nespustí.
+- **Limit:** 5 analýz za měsíc na uživatele, neúspěšné se nepočítají. Vyšší limit
+  s předplatným přijde ve výstupu 3.
+- **Bez klíče** ke Claude API běží zbytek aplikace beze změny, jen analýza není dostupná.
+- **Testy a CI** používají falešnou AI (`AI_FAKE=true`, v produkci zakázaná), stejně jako
+  falešný GitHub.
+
+### 3.8 Lokální spuštění projektu (návrh, výstup 2)
+
+Projekt se spouští v Dockeru **na počítači uživatele**. Server cizí kód nespouští ani neposílá,
+jen připraví balíček s konfigurací a skripty.
+
+```mermaid
+flowchart LR
+    C[Konfigurace projektu] --> Z[Balíček ZIP<br/>konfigurace + skripty + návod]
+    Z --> S[start.sh / start.ps1<br/>na počítači uživatele]
+    S --> K{Docker a Git<br/>připravené?}
+    K -- ne --> H[Hláška, co doplnit]
+    K -- ano --> G[git clone<br/>v uloženém commitu]
+    G --> D[docker compose up]
+    D --> A([Adresa běžící aplikace])
+```
+
+`GET /api/projects/{id}/run-package` vrátí ZIP. Skript stáhne přesně ten commit, pro který
+konfigurace vznikla, takže pozdější změny v repozitáři spuštění nerozbijí.
+
 ## 4. Struktura repozitáře
 
 ```
@@ -248,9 +334,23 @@ docker-compose.yml     PostgreSQL pro vývoj
   a soubor `.env` se neukládá do repozitáře,
 - všechny vstupy validuje Pydantic, chyby mají jednotný formát a neprozrazují vnitřní detaily,
 - přidat projekt může jen přihlášený uživatel, smazat ho jen jeho vlastník,
-- přijímají se pouze odkazy na veřejné repozitáře; cizí kód se ve výstupu 1 nespouští, jen čte
-  přes GitHub API,
-- spouštění cizího kódu (výstup 4) poběží v izolovaných kontejnerech s omezenými prostředky.
+- přijímají se pouze odkazy na veřejné repozitáře; server cizí kód ve výstupech 1 a 2 nespouští,
+  jen čte přes GitHub API,
+- spouštění cizího kódu na serveru (výstup 4) poběží v izolovaných kontejnerech s omezenými
+  prostředky.
+
+### AI a vygenerovaná konfigurace (výstup 2)
+
+- **Obsah repozitáře jsou data, ne pokyny.** README může obsahovat text, který se snaží AI
+  ovlivnit. Vstup je proto oddělený od zadání a AI nemá žádné nástroje, jen vrací údaje.
+- **Tajné hodnoty** nalezené v souborech se před odesláním do Claude API zamaskují. Odesílá se
+  jen obsah veřejného repozitáře, žádné údaje o uživateli.
+- **Kontrola konfigurace** platí pro výsledek AI i ruční úpravy: jen povolené základní image,
+  zákaz `privileged`, sítě `host`, připojení složek hostitele a `docker.sock`, porty jen na
+  `127.0.0.1`.
+- **Skripty** vkládají hodnoty z repozitáře (název, větev) vždy escapované.
+- **Zbytkové riziko:** kontrola omezuje kontejner, ne samotný cizí program. Uživatel proto před
+  stažením balíčku uvidí upozornění, že spouští cizí kód.
 
 ## 6. Výběr technologií
 
@@ -259,6 +359,7 @@ docker-compose.yml     PostgreSQL pro vývoj
 | **FastAPI** | rychlý framework, automatická dokumentace API (Swagger), validace přes Pydantic, dobrá podpora AI knihoven |
 | **PostgreSQL + SQLAlchemy 2.0** | spolehlivá relační databáze, typ JSONB pro strukturu repozitáře, ORM s typovou kontrolou |
 | **Alembic** | verzované migrace databáze, lze je aplikovat i vrátit |
+| **Claude API** | kvalitní analýza kódu, odpověď podle pevného schématu, oficiální knihovna pro Python |
 | **React + TypeScript** | komponentový přístup, typová kontrola odhalí chyby už při psaní kódu |
 | **Tailwind CSS** | rychlá tvorba jednotného a responzivního rozhraní |
 | **JWT + refresh token v cookie** | bezstavové ověření požadavků, krátká platnost access tokenu snižuje riziko zneužití |
