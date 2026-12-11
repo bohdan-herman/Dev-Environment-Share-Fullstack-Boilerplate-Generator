@@ -29,7 +29,7 @@ import httpx2
 from anthropic.types.beta import BetaMessage, BetaUsage
 from pydantic import BaseModel, ValidationError
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError, ServiceUnavailableError
 
 logger = logging.getLogger("app.ai")
@@ -307,3 +307,16 @@ class ClaudeClient:
             time.perf_counter() - start,
         )
         return AiResult(output=_parse_output(message, schema), model=message.model, usage=usage)
+
+
+def create_ai_client(settings: Settings | None = None) -> ClaudeClient:
+    """Klient pro jednu analýzu, používá se s `with`.
+
+    S AI_FAKE=true vrací falešnou AI pro testy a ukázky bez klíče.
+    """
+    settings = settings or get_settings()
+    if settings.ai_fake:
+        from app.modules.ai.fake import FakeClaudeClient
+
+        return FakeClaudeClient()  # type: ignore[return-value]
+    return ClaudeClient(settings)
