@@ -16,6 +16,8 @@ dependencies = [
     "httpx>=0.28",
     "cryptography>=44.0",
     "anthropic>=2.25,<3",
+    # Síťová vrstva anthropic SDK (časový limit odpovědi, náhrada sítě v testech).
+    "httpx2>=2.18,<3",
 ]
 
 [project.optional-dependencies]
