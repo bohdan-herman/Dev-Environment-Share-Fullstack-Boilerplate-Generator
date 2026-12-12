@@ -251,13 +251,13 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 | `commit_sha` | `varchar(40)` | | commit, ze kterého analýza vznikla |
 | `model` | `varchar(100)` | NOT NULL | použitý model Claude |
 | `prompt_version` | `varchar(20)` | NOT NULL | verze promptu (pro porovnání výsledků) |
-| `result` | `jsonb` | | popis a údaje pro konfiguraci; jen u `succeeded` |
-| `error_code` | `varchar(50)` | | důvod neúspěchu; jen u `failed` |
-| `input_tokens` | `integer` | NOT NULL, výchozí `0` | spotřeba na vstupu |
-| `output_tokens` | `integer` | NOT NULL, výchozí `0` | spotřeba na výstupu |
+| `result` | `jsonb` | `CHECK`: vyplněný právě u `succeeded` | popis a údaje pro konfiguraci |
+| `error_code` | `varchar(50)` | `CHECK`: vyplněný právě u `failed` | důvod neúspěchu, např. `ai_timeout` |
+| `input_tokens` | `integer` | NOT NULL, výchozí `0`, `CHECK (>= 0)` | spotřeba na vstupu |
+| `output_tokens` | `integer` | NOT NULL, výchozí `0`, `CHECK (>= 0)` | spotřeba na výstupu |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas požadavku |
 | `started_at` | `timestamptz` | | začátek zpracování |
-| `finished_at` | `timestamptz` | | konec zpracování |
+| `finished_at` | `timestamptz` | `CHECK`: vyplněný právě u `succeeded` a `failed` | konec zpracování |
 
 Index na (`user_id`, `created_at`) slouží k počítání měsíčního limitu.
 
@@ -314,6 +314,7 @@ Tvar položek v `files`:
 | `0005` | chyba poslední automatické aktualizace |
 | `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
 | `0007` | připojený GitHub: zašifrovaný token u propojeného účtu |
+| `0008` | AI analýzy: tabulka `analyses` |
 
 ```bash
 cd backend
