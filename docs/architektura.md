@@ -278,6 +278,9 @@ stateDiagram-v2
 příkazy, porty, proměnné, služby). `Dockerfile`, `docker-compose.yml` a `.env.example` z nich
 vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá se zkontrolovat.
 
+- **Vstup pro AI:** struktura a klíčové soubory uložené u projektu, seřazené podle důležitosti
+  a omezené velikostí (soubory dohromady 48 000 znaků, jeden nejvýše 12 000). Co se nevešlo,
+  se u analýzy ukáže.
 - **Podporované typy:** Node.js, Python a React. U jiných vznikne popis a upozornění,
   že konfigurace nemusí být úplná.
 - **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu se konfigurace
