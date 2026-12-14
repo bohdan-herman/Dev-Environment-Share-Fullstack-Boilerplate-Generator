@@ -32,6 +32,8 @@ def no_real_ai(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(get_settings(), "anthropic_api_key", None)
     monkeypatch.setattr(get_settings(), "ai_fake", False)
+    # Start aplikace v testu nesmí sahat na analýzy ve vývojové databázi.
+    monkeypatch.setattr("app.main.recover_interrupted_analyses", lambda _: None)
 
 
 @pytest.fixture
