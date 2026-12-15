@@ -288,7 +288,9 @@ vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá 
   že konfigurace nemusí být úplná.
 - **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu se konfigurace
   označí jako zastaralá; nová analýza se sama nespustí.
-- **Limit:** 5 analýz za měsíc na uživatele, neúspěšné se nepočítají. Vyšší limit
+- **Limit:** 5 analýz za měsíc na uživatele (`AI_MAX_ANALYSES_PER_MONTH`, měsíc podle UTC),
+  neúspěšné se nepočítají. I neúspěšná analýza ale může stát tokeny, proto smí být všech pokusů
+  nejvýše čtyřnásobek limitu. Po překročení vrací API `429 analysis_limit_reached`. Vyšší limit
   s předplatným přijde ve výstupu 3.
 - **Bez klíče** ke Claude API běží zbytek aplikace beze změny, jen analýza není dostupná.
 - **Testy a CI** používají falešnou AI (`AI_FAKE=true`, v produkci zakázaná), stejně jako

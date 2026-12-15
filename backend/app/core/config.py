@@ -97,6 +97,8 @@ class Settings(BaseSettings):
     # Strop délky odpovědi včetně přemýšlení (chrání před nečekanými náklady).
     ai_max_output_tokens: int = Field(default=16_000, ge=1_000, le=64_000)
     ai_timeout_seconds: float = Field(default=180.0, ge=10, le=600)
+    # Kolik analýz smí uživatel spustit za měsíc (neúspěšné se nepočítají).
+    ai_max_analyses_per_month: int = Field(default=5, ge=1, le=1000)
     # Falešná AI pro testy a ukázky bez klíče (v produkci zakázáno).
     ai_fake: bool = False
 

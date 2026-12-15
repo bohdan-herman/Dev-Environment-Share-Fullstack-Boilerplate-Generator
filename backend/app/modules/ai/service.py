@@ -12,30 +12,38 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, Engine, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core.config import get_settings
-from app.core.errors import AppError, ConflictError
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.modules.ai.analysis_errors import (
+    ERROR_INTERNAL,
+    ERROR_INTERRUPTED,
+    ERROR_PROJECT_DELETED,
+)
 from app.modules.ai.client import AiNotConfiguredError, AiOutputError, AiUsage, create_ai_client
 from app.modules.ai.context import AiContext, build_context
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
 from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 from app.modules.ai.schemas import AnalysisResult
 from app.modules.projects.models import Project
+from app.modules.users.models import User
 
 logger = logging.getLogger("app.ai")
 
 # Kolik analýz smí jeden proces počítat najednou, další čekají ve stavu pending.
 MAX_PARALLEL_ANALYSES = 3
-
-ERROR_INTERRUPTED = "analysis_interrupted"
-ERROR_PROJECT_DELETED = "project_deleted"
-ERROR_INTERNAL = "internal_error"
+# Neúspěšné analýzy se do limitu nepočítají, i ony ale mohou stát peníze. Všech pokusů
+# za měsíc proto smí být nejvýše tolikrát víc než povolených analýz.
+MAX_ATTEMPTS_FACTOR = 4
+# Kolik posledních analýz vrací historie projektu.
+MAX_HISTORY = 50
 
 SessionFactory = Callable[[], Session]
 
@@ -51,6 +59,109 @@ class RepositoryEmptyError(AppError):
     message = "Repozitář je prázdný, není co analyzovat."
 
 
+class AnalysisLimitError(AppError):
+    status_code = 429
+    code = "analysis_limit_reached"
+
+
+class AnalysisNotFoundError(NotFoundError):
+    code = "analysis_not_found"
+    message = "Analýza nebyla nalezena."
+
+
+# --- Měsíční limit ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AnalysisQuota:
+    """Kolik analýz uživatel tento měsíc spustil a kolik smí."""
+
+    used: int
+    limit: int
+    # Všechny pokusy včetně neúspěšných.
+    attempts: int
+    resets_at: datetime
+
+    @property
+    def remaining(self) -> int:
+        remaining = min(self.limit - self.used, self.max_attempts - self.attempts)
+        return max(remaining, 0)
+
+    @property
+    def max_attempts(self) -> int:
+        return self.limit * MAX_ATTEMPTS_FACTOR
+
+
+def month_bounds(now: datetime) -> tuple[datetime, datetime]:
+    """Začátek tohoto a dalšího měsíce (v UTC)."""
+    start = now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = (
+        start.replace(year=start.year + 1, month=1)
+        if start.month == 12
+        else start.replace(month=start.month + 1)
+    )
+    return start, end
+
+
+def get_quota(db: Session, user_id: uuid.UUID, now: datetime | None = None) -> AnalysisQuota:
+    """Počítají se probíhající a úspěšné analýzy, i když už projekt neexistuje."""
+    start, end = month_bounds(now or datetime.now(UTC))
+    attempts, failed = db.execute(
+        select(func.count(), func.count().filter(Analysis.status == "failed")).where(
+            Analysis.user_id == user_id, Analysis.created_at >= start, Analysis.created_at < end
+        )
+    ).one()
+    return AnalysisQuota(
+        used=attempts - failed,
+        limit=get_settings().ai_max_analyses_per_month,
+        attempts=attempts,
+        resets_at=end,
+    )
+
+
+def check_limit(db: Session, user_id: uuid.UUID) -> None:
+    """Uživatel může spustit další analýzu? (Jinak 429 analysis_limit_reached.)
+
+    Zamkne řádek uživatele do konce transakce, takže limit nepřekročí ani souběžné
+    požadavky u různých projektů.
+    """
+    db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    quota = get_quota(db, user_id)
+    if quota.remaining > 0:
+        return
+    message = (
+        f"Vyčerpali jste měsíční limit analýz ({quota.limit})."
+        if quota.used >= quota.limit
+        else "Tento měsíc už bylo příliš mnoho neúspěšných analýz."
+    )
+    raise AnalysisLimitError(
+        message, details={"limit": quota.limit, "resets_at": quota.resets_at.isoformat()}
+    )
+
+
+# --- Čtení --------------------------------------------------------------------------------
+
+
+def list_analyses(db: Session, project_id: uuid.UUID) -> list[Analysis]:
+    """Poslední analýzy projektu, nejnovější první. Výsledky se nenačítají."""
+    return list(
+        db.scalars(
+            select(Analysis)
+            .options(defer(Analysis.result))
+            .where(Analysis.project_id == project_id)
+            .order_by(Analysis.created_at.desc(), Analysis.id)
+            .limit(MAX_HISTORY)
+        )
+    )
+
+
+def get_analysis(db: Session, project_id: uuid.UUID, analysis_id: uuid.UUID) -> Analysis:
+    analysis = db.get(Analysis, analysis_id)
+    if analysis is None or analysis.project_id != project_id:
+        raise AnalysisNotFoundError()
+    return analysis
+
+
 # --- Založení ---------------------------------------------------------------------------
 
 
@@ -59,7 +170,8 @@ def create_analysis(
 ) -> Analysis:
     """Založí analýzu ve stavu pending. Spouští se přes AnalysisRunner.start.
 
-    Chyby: 503 AI není zapnutá, 422 prázdný repozitář, 409 analýza projektu už běží.
+    Chyby: 503 AI není zapnutá, 422 prázdný repozitář, 409 analýza projektu už běží,
+    429 vyčerpaný měsíční limit.
     """
     settings = get_settings()
     if not settings.ai_available:
@@ -69,6 +181,13 @@ def create_analysis(
 
     # Analýza přerušená pádem jiného procesu nesmí projekt navždy zablokovat.
     fail_interrupted(db, project.id)
+    if db.scalar(
+        select(Analysis.id).where(
+            Analysis.project_id == project.id, Analysis.status.in_(ACTIVE_STATUSES)
+        )
+    ):
+        raise AnalysisAlreadyRunningError()
+    check_limit(db, user_id)
     analysis = Analysis(
         id=analysis_id or uuid.uuid4(),
         project_id=project.id,

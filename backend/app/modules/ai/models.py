@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.models import CreatedAtMixin, UuidPrimaryKeyMixin
+from app.modules.ai.analysis_errors import AnalysisFailure
 
 if TYPE_CHECKING:
     from app.modules.projects.models import Project
@@ -88,6 +89,11 @@ class Analysis(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
     @property
     def is_active(self) -> bool:
         return self.status in ACTIVE_STATUSES
+
+    @property
+    def error(self) -> AnalysisFailure | None:
+        """Důvod neúspěchu včetně zprávy pro uživatele."""
+        return AnalysisFailure.from_code(self.error_code) if self.error_code else None
 
     def __repr__(self) -> str:
         return f"<Analysis {self.id} {self.status}>"

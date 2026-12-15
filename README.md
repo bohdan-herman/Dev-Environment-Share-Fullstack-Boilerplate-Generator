@@ -166,6 +166,7 @@ Všechny hodnoty se nastavují v souboru `.env` (vzor v [.env.example](.env.exam
 | `AI_EFFORT` | `medium` | jak důkladně model přemýšlí: `low`, `medium`, `high`, `xhigh`, `max` |
 | `AI_MAX_OUTPUT_TOKENS` | `16000` | strop délky jedné odpovědi (chrání před náklady) |
 | `AI_TIMEOUT_SECONDS` | `180` | nejdelší čekání na odpověď |
+| `AI_MAX_ANALYSES_PER_MONTH` | `5` | kolik analýz smí uživatel spustit za měsíc (neúspěšné se nepočítají) |
 | `AI_FAKE` | `false` | falešná AI pro vývoj a testy (v produkci zakázaná) |
 
 ## Přihlášení přes GitHub a Google
