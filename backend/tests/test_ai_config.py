@@ -13,6 +13,7 @@ AI_VARIABLES = (
     "AI_EFFORT",
     "AI_MAX_OUTPUT_TOKENS",
     "AI_TIMEOUT_SECONDS",
+    "AI_MAX_ANALYSES_PER_MONTH",
     "AI_FAKE",
 )
 
@@ -41,6 +42,7 @@ def test_default_values() -> None:
     assert settings.ai_effort == "medium"
     assert settings.ai_max_output_tokens == 16_000
     assert settings.ai_timeout_seconds == 180
+    assert settings.ai_max_analyses_per_month == 5
     assert settings.ai_fake is False
 
 
@@ -96,6 +98,7 @@ def test_ai_available(values: dict[str, object], available: bool) -> None:
         {"ai_max_output_tokens": 0},
         {"ai_max_output_tokens": 1_000_000},
         {"ai_timeout_seconds": 0},
+        {"ai_max_analyses_per_month": 0},
     ],
 )
 def test_invalid_values_are_rejected(values: dict[str, object]) -> None:
