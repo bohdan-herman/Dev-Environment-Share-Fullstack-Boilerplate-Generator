@@ -281,6 +281,9 @@ vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá 
 - **Vstup pro AI:** struktura a klíčové soubory uložené u projektu, seřazené podle důležitosti
   a omezené velikostí (soubory dohromady 48 000 znaků, jeden nejvýše 12 000). Co se nevešlo,
   se u analýzy ukáže.
+- **Rozpoznání typu:** ještě před AI server ze souborů sám určí typ projektu (Node.js, Python,
+  React), jeho části u monorepa, správce balíčků, verzi jazyka, port a databáze. Slouží jako
+  nápověda pro AI a ke kontrole jejího výsledku.
 - **Běh na pozadí:** analýza běží ve vlastním vlákně backendu, nejvýše tři najednou, další čekají.
   Na každou drží proces zámek v PostgreSQL. Po pádu nebo restartu zámek zmizí a analýza se
   označí za přerušenou; analýzy jiného běžícího procesu to neovlivní.
