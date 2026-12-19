@@ -300,7 +300,9 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
   Na každou drží proces zámek v PostgreSQL. Po pádu nebo restartu zámek zmizí a analýza se
   označí za přerušenou; analýzy jiného běžícího procesu to neovlivní.
 - **Podporované typy:** Node.js, Python a React. U jiných vznikne popis a upozornění,
-  že konfigurace nemusí být úplná.
+  že konfigurace ke spuštění pro ně zatím není.
+- **Zadání pro Claude** má verzi, která se ukládá u každé analýzy. Obsah repozitáře je v něm
+  označený jako nedůvěryhodná data; pokyny z repozitáře nemá model plnit, jen na ně upozornit.
 - **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu se konfigurace
   označí jako zastaralá; nová analýza se sama nespustí.
 - **Limit:** 5 analýz za měsíc na uživatele (`AI_MAX_ANALYSES_PER_MONTH`, měsíc podle UTC),

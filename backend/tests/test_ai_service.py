@@ -21,9 +21,12 @@ from app.core.errors import AppError
 from app.main import create_app
 from app.modules.ai import service
 from app.modules.ai.client import AiNotConfiguredError
+from app.modules.ai.context import build_context
+from app.modules.ai.detection import detect_project
 from app.modules.ai.fake import FAKE_MODEL, FAKE_USAGE, FakeClaudeClient
 from app.modules.ai.models import Analysis
-from app.modules.ai.prompts import PROMPT_VERSION
+from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
+from app.modules.ai.result import AnalysisResult
 from app.modules.ai.service import (
     AnalysisAlreadyRunningError,
     AnalysisRunner,
@@ -213,6 +216,25 @@ def test_successful_analysis(db: Session, sessions: SessionFactory, project: Pro
     assert analysis.output_tokens == FAKE_USAGE.output_tokens
     assert analysis.started_at is not None and analysis.finished_at is not None
     assert analysis.created_at <= analysis.started_at <= analysis.finished_at
+
+
+def test_ai_gets_current_prompt_with_hint(
+    db: Session, sessions: SessionFactory, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: dict[str, Any] = {}
+
+    class RecordingAi(FakeClaudeClient):
+        def generate(self, **request: Any) -> Any:
+            sent.update(request)
+            return super().generate(**request)
+
+    monkeypatch.setattr(service, "create_ai_client", RecordingAi)
+
+    run_analysis(create(db, project).id, sessions)
+
+    assert sent["system"] == SYSTEM_PROMPT
+    assert sent["prompt"] == build_prompt(build_context(project), detect_project(project))
+    assert sent["schema"] is AnalysisResult
 
 
 def test_result_contains_notes_about_input(

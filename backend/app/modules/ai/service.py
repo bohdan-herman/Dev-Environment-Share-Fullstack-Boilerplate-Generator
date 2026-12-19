@@ -29,8 +29,9 @@ from app.modules.ai.analysis_errors import (
 )
 from app.modules.ai.client import AiNotConfiguredError, AiOutputError, AiUsage, create_ai_client
 from app.modules.ai.context import AiContext, build_context
+from app.modules.ai.detection import detect_project
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
-from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT
+from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
 from app.modules.ai.result import AnalysisResult
 from app.modules.projects.models import Project
 from app.modules.users.models import User
@@ -212,8 +213,11 @@ def create_analysis(
 # --- Průběh -----------------------------------------------------------------------------
 
 
-def _start(db: Session, analysis_id: uuid.UUID) -> AiContext | None:
-    """Převede analýzu do stavu running a připraví vstup. None = není co počítat."""
+def _start(db: Session, analysis_id: uuid.UUID) -> tuple[str, list[str]] | None:
+    """Převede analýzu do stavu running a připraví zadání s poznámkami ke vstupu.
+
+    None = není co počítat.
+    """
     analysis = db.scalar(
         select(Analysis)
         .where(Analysis.id == analysis_id, Analysis.status == "pending")
@@ -230,8 +234,9 @@ def _start(db: Session, analysis_id: uuid.UUID) -> AiContext | None:
     # Během čekání se projekt mohl aktualizovat – platí verze, která se opravdu analyzuje.
     analysis.commit_sha = project.commit_sha
     context = build_context(project)
+    prompt = build_prompt(context, detect_project(project))
     db.commit()
-    return context
+    return prompt, _input_notes(context)
 
 
 def _finish(
@@ -279,14 +284,13 @@ def run_analysis(analysis_id: uuid.UUID, session_factory: SessionFactory) -> Non
     """
     try:
         with session_factory() as db:
-            context = _start(db, analysis_id)
-        if context is None:
+            started = _start(db, analysis_id)
+        if started is None:
             return
+        prompt, notes = started
         with create_ai_client() as client:
-            answer = client.generate(
-                system=SYSTEM_PROMPT, prompt=context.prompt, schema=AnalysisResult
-            )
-        result = answer.output.model_dump(mode="json") | {"input_notes": _input_notes(context)}
+            answer = client.generate(system=SYSTEM_PROMPT, prompt=prompt, schema=AnalysisResult)
+        result = answer.output.model_dump(mode="json") | {"input_notes": notes}
         with session_factory() as db:
             _finish(db, analysis_id, result=result, model=answer.model, usage=answer.usage)
         logger.info("Analýza %s dokončena", analysis_id)
