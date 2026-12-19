@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.modules.ai.schemas import AiSummary
+from app.modules.ai.service import get_last_result
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.github_account.dependencies import UserGitHub
 from app.modules.github_account.service import has_github_token
@@ -32,8 +34,11 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
 
 
 def detail(db: Session, project: Project) -> ProjectDetail:
-    """Detail projektu; s připojeným GitHubem autora se kontroluje častěji."""
-    return ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
+    """Detail projektu s popisem od AI; s připojeným GitHubem autora se kontroluje častěji."""
+    result = ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
+    if analysis := get_last_result(db, project.id):
+        result.ai_summary = AiSummary.from_analysis(analysis)
+    return result
 
 
 @router.post(

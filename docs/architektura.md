@@ -296,6 +296,11 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
 - **Rozpoznání typu:** ještě před AI server ze souborů sám určí typ projektu (Node.js, Python,
   React), jeho části u monorepa, správce balíčků, verzi jazyka, port a databáze. Slouží jako
   nápověda pro AI a ke kontrole jejího výsledku.
+- **Kontrola odpovědi:** server ji porovná se soubory projektu. Neexistující složku, jiný typ
+  projektu nebo chybějící databázi přidá do upozornění a sníží míru jistoty.
+- **Popis v detailu projektu:** `GET /api/projects/{id}` vrací popis a technologie z poslední
+  úspěšné analýzy (`ai_summary`). U zveřejněného projektu je vidí každý přihlášený, ostatní
+  údaje analýzy jen autor.
 - **Běh na pozadí:** analýza běží ve vlastním vlákně backendu, nejvýše tři najednou, další čekají.
   Na každou drží proces zámek v PostgreSQL. Po pádu nebo restartu zámek zmizí a analýza se
   označí za přerušenou; analýzy jiného běžícího procesu to neovlivní.

@@ -27,9 +27,9 @@ from app.modules.ai.analysis_errors import (
     ERROR_INTERRUPTED,
     ERROR_PROJECT_DELETED,
 )
+from app.modules.ai.checks import ProjectFacts, check_result
 from app.modules.ai.client import AiNotConfiguredError, AiOutputError, AiUsage, create_ai_client
 from app.modules.ai.context import AiContext, build_context
-from app.modules.ai.detection import detect_project
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
 from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
 from app.modules.ai.result import AnalysisResult
@@ -163,6 +163,16 @@ def get_analysis(db: Session, project_id: uuid.UUID, analysis_id: uuid.UUID) -> 
     return analysis
 
 
+def get_last_result(db: Session, project_id: uuid.UUID) -> Analysis | None:
+    """Poslední úspěšná analýza projektu. Pozdější neúspěch její výsledek neskryje."""
+    return db.scalar(
+        select(Analysis)
+        .where(Analysis.project_id == project_id, Analysis.status == "succeeded")
+        .order_by(Analysis.created_at.desc(), Analysis.id)
+        .limit(1)
+    )
+
+
 # --- Založení ---------------------------------------------------------------------------
 
 
@@ -213,11 +223,17 @@ def create_analysis(
 # --- Průběh -----------------------------------------------------------------------------
 
 
-def _start(db: Session, analysis_id: uuid.UUID) -> tuple[str, list[str]] | None:
-    """Převede analýzu do stavu running a připraví zadání s poznámkami ke vstupu.
+@dataclass(frozen=True)
+class _Task:
+    """Co je potřeba k výpočtu, když už databáze není otevřená."""
 
-    None = není co počítat.
-    """
+    prompt: str
+    input_notes: list[str]
+    facts: ProjectFacts
+
+
+def _start(db: Session, analysis_id: uuid.UUID) -> _Task | None:
+    """Převede analýzu do stavu running a připraví zadání. None = není co počítat."""
     analysis = db.scalar(
         select(Analysis)
         .where(Analysis.id == analysis_id, Analysis.status == "pending")
@@ -234,9 +250,10 @@ def _start(db: Session, analysis_id: uuid.UUID) -> tuple[str, list[str]] | None:
     # Během čekání se projekt mohl aktualizovat – platí verze, která se opravdu analyzuje.
     analysis.commit_sha = project.commit_sha
     context = build_context(project)
-    prompt = build_prompt(context, detect_project(project))
+    facts = ProjectFacts.from_project(project)
+    task = _Task(build_prompt(context, facts.detection), _input_notes(context), facts)
     db.commit()
-    return prompt, _input_notes(context)
+    return task
 
 
 def _finish(
@@ -284,13 +301,15 @@ def run_analysis(analysis_id: uuid.UUID, session_factory: SessionFactory) -> Non
     """
     try:
         with session_factory() as db:
-            started = _start(db, analysis_id)
-        if started is None:
+            task = _start(db, analysis_id)
+        if task is None:
             return
-        prompt, notes = started
         with create_ai_client() as client:
-            answer = client.generate(system=SYSTEM_PROMPT, prompt=prompt, schema=AnalysisResult)
-        result = answer.output.model_dump(mode="json") | {"input_notes": notes}
+            answer = client.generate(
+                system=SYSTEM_PROMPT, prompt=task.prompt, schema=AnalysisResult
+            )
+        output = check_result(answer.output, task.facts)
+        result = output.model_dump(mode="json") | {"input_notes": task.input_notes}
         with session_factory() as db:
             _finish(db, analysis_id, result=result, model=answer.model, usage=answer.usage)
         logger.info("Analýza %s dokončena", analysis_id)

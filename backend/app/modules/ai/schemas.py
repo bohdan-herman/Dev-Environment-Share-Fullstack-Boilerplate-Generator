@@ -2,11 +2,12 @@
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict
 
-from app.modules.ai.result import AnalysisResult
+from app.modules.ai.models import Analysis
+from app.modules.ai.result import AnalysisResult, ProjectType
 
 
 class StoredResult(AnalysisResult):
@@ -42,6 +43,24 @@ class AnalysisSummary(BaseModel):
 
 class AnalysisDetail(AnalysisSummary):
     result: StoredResult | None
+
+
+class AiSummary(BaseModel):
+    """Co o projektu napsala AI. Vidí to každý, kdo smí vidět projekt."""
+
+    project_type: ProjectType
+    description: str
+    technologies: list[str]
+    # Commit, ze kterého popis vznikl (projekt mezitím mohl přejít na novější).
+    commit_sha: str | None
+    created_at: datetime
+
+    @classmethod
+    def from_analysis(cls, analysis: Analysis) -> Self:
+        return cls.model_validate(
+            (analysis.result or {})
+            | {"commit_sha": analysis.commit_sha, "created_at": analysis.finished_at}
+        )
 
 
 class AnalysisQuotaOut(BaseModel):

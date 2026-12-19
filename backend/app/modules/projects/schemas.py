@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
 from app.core.config import get_settings
+from app.modules.ai.schemas import AiSummary
 from app.modules.projects.url_parser import parse_repo_url
 
 
@@ -100,6 +101,8 @@ class ProjectDetail(ProjectSummary):
     file_tree: list[TreeItem]
     key_files: list[KeyFileInfo]
     tree_truncated: bool
+    # Popis a technologie z poslední úspěšné analýzy (None = projekt ještě nemá žádnou).
+    ai_summary: AiSummary | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
