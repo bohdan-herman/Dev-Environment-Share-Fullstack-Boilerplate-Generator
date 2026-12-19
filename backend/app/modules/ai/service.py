@@ -31,7 +31,7 @@ from app.modules.ai.client import AiNotConfiguredError, AiOutputError, AiUsage, 
 from app.modules.ai.context import AiContext, build_context
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
 from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT
-from app.modules.ai.schemas import AnalysisResult
+from app.modules.ai.result import AnalysisResult
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 

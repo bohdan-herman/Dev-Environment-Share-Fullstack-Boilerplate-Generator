@@ -20,6 +20,7 @@ from app.core.database import get_db
 from app.core.errors import AppError
 from app.main import create_app
 from app.modules.ai.analysis_errors import ERROR_MESSAGES
+from app.modules.ai.fake import FAKE_RESULTS
 from app.modules.ai.models import Analysis
 from app.modules.ai.router import get_analysis_runner
 from app.modules.ai.service import (
@@ -125,7 +126,7 @@ def add_project(db: Session, owner: User, name: str = "ukazka", **fields: Any) -
 def add_analysis(db: Session, project: Project, status: str, **fields: Any) -> Analysis:
     now = datetime.now(UTC)
     values: dict[str, Any] = {
-        "succeeded": {"result": {"description": "Popis"}, "finished_at": now},
+        "succeeded": {"result": FAKE_RESULTS["python"], "finished_at": now},
         "failed": {"error_code": "ai_timeout", "finished_at": now},
     }.get(status, {})
     analysis = Analysis(
@@ -172,6 +173,7 @@ def test_whole_analysis(api: TestClient, jan: User, project: Project, runner: Ma
     assert done["id"] == body["id"]
     assert done["status"] == "succeeded"
     assert "FastAPI" in done["result"]["description"]
+    assert done["result"]["services"][0]["port"] == 8000
     assert done["result"]["input_notes"] == []
     assert done["finished_at"] is not None
 

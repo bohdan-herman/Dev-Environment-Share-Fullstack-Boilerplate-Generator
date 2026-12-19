@@ -2,10 +2,10 @@
 
 import inspect
 import socket
-from typing import Any, Literal
+from typing import Any
 
 import pytest
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -30,6 +30,7 @@ from app.modules.ai.fake import (
     FAKE_USAGE,
     FakeClaudeClient,
 )
+from app.modules.ai.result import AnalysisResult
 from app.modules.projects.github_fake import FAKE_FILES
 
 NODE_PROMPT = 'Soubor package.json:\n{"dependencies": {"express": "^5.0.0"}}'
@@ -37,28 +38,13 @@ REACT_PROMPT = 'Soubor package.json:\n{"dependencies": {"react": "^19.0.0"}}'
 PYTHON_PROMPT = "Soubor requirements.txt:\nfastapi\nuvicorn"
 
 
-class Service(BaseModel):
-    name: str
-    image: str
-    install_command: str
-    start_command: str
-    port: int = Field(ge=1, le=65535)
-
-
-class Result(BaseModel):
-    project_type: Literal["nodejs", "python", "react"]
-    description: str = Field(min_length=1)
-    technologies: list[str]
-    services: list[Service] = Field(min_length=1)
-
-
 def fake_settings(**values: Any) -> Settings:
     return Settings(_env_file=None, ai_fake=True, **values)
 
 
-def ask(prompt: str) -> Result:
+def ask(prompt: str) -> AnalysisResult:
     with create_ai_client(fake_settings()) as client:
-        return client.generate(system="Zadání", prompt=prompt, schema=Result).output
+        return client.generate(system="Zadání", prompt=prompt, schema=AnalysisResult).output
 
 
 # --- výběr klienta ----------------------------------------------------------------------
@@ -149,7 +135,7 @@ def test_result_is_always_the_same() -> None:
 
 def test_result_contains_model_and_usage() -> None:
     with create_ai_client(fake_settings()) as client:
-        result = client.generate(system="Zadání", prompt=PYTHON_PROMPT, schema=Result)
+        result = client.generate(system="Zadání", prompt=PYTHON_PROMPT, schema=AnalysisResult)
 
     assert result.model == FAKE_MODEL
     assert result.usage == FAKE_USAGE

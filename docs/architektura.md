@@ -278,6 +278,18 @@ stateDiagram-v2
 příkazy, porty, proměnné, služby). `Dockerfile`, `docker-compose.yml` a `.env.example` z nich
 vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá se zkontrolovat.
 
+| Údaj | Obsah |
+|---|---|
+| `project_type` | `nodejs`, `python`, `react` nebo `other` |
+| `description`, `technologies` | český popis projektu a seznam technologií |
+| `services` | spustitelné části: název, složka, image, příkazy (instalace, sestavení, start), port |
+| `environment` | proměnné prostředí; u tajných se ukázková hodnota neukládá |
+| `databases` | `postgresql`, `mysql`, `mongodb`, `redis`, `sqlite` |
+| `warnings`, `confidence` | co je nejisté a jak jistý si výsledkem Claude je |
+
+Délky, rozsahy a tvary hodnot hlídá server. Příliš dlouhé popisné texty zkrátí, neplatné údaje
+pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný port) odmítne.
+
 - **Vstup pro AI:** struktura a klíčové soubory uložené u projektu, seřazené podle důležitosti
   a omezené velikostí (soubory dohromady 48 000 znaků, jeden nejvýše 12 000). Co se nevešlo,
   se u analýzy ukáže.

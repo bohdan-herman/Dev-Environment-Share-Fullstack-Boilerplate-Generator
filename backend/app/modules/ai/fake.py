@@ -56,16 +56,23 @@ FAKE_RESULTS: dict[str, dict[str, Any]] = {
         "services": [
             {
                 "name": "api",
-                "image": "node:22-alpine",
+                "path": "",
+                "image": "node:24-alpine",
                 "install_command": "npm ci",
+                "build_command": None,
                 "start_command": "npm start",
                 "port": 3000,
             }
         ],
         "environment": [
-            {"name": "PORT", "example": "3000", "description": "Port, na kterém server běží."}
+            {
+                "name": "PORT",
+                "example": "3000",
+                "description": "Port, na kterém server běží.",
+                "is_secret": False,
+            }
         ],
-        "database": None,
+        "databases": [],
         "warnings": [],
         "confidence": "high",
     },
@@ -76,14 +83,16 @@ FAKE_RESULTS: dict[str, dict[str, Any]] = {
         "services": [
             {
                 "name": "api",
+                "path": "",
                 "image": "python:3.12-slim",
                 "install_command": "pip install -r requirements.txt",
+                "build_command": None,
                 "start_command": "uvicorn app.main:app --host 0.0.0.0 --port 8000",
                 "port": 8000,
             }
         ],
         "environment": [],
-        "database": None,
+        "databases": [],
         "warnings": ["Repozitář neobsahuje testy."],
         "confidence": "high",
     },
@@ -94,14 +103,16 @@ FAKE_RESULTS: dict[str, dict[str, Any]] = {
         "services": [
             {
                 "name": "web",
-                "image": "node:22-alpine",
+                "path": "",
+                "image": "node:24-alpine",
                 "install_command": "npm ci",
+                "build_command": None,
                 "start_command": "npm run dev -- --host 0.0.0.0",
                 "port": 5173,
             }
         ],
         "environment": [],
-        "database": None,
+        "databases": [],
         "warnings": [],
         "confidence": "high",
     },
