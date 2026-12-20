@@ -154,6 +154,7 @@ def _usable_dockerfile(item: dict[str, Any], context: str) -> OwnDockerfile | No
         return None
     if dockerfile_problems(content):
         return None
+    content = content.replace("\r\n", "\n")
     instructions = parse_dockerfile(content)
     stages = [index for index, (name, _) in enumerate(instructions) if name == "FROM"]
     last_stage = instructions[stages[-1] :]

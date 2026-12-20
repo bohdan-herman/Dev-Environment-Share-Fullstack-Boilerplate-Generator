@@ -272,7 +272,9 @@ stateDiagram-v2
 | `GET /api/projects/{id}/analyses` | historie analýz projektu |
 | `GET /api/projects/{id}/analyses/{analysis_id}` | stav a výsledek jedné analýzy |
 | `GET /api/ai/status` | je AI dostupná a kolik analýz uživateli tento měsíc zbývá |
-| `GET`, `PUT /api/projects/{id}/config` | aktuální konfigurace a její ruční úprava autorem |
+| `GET /api/projects/{id}/config` | aktuální popis a soubory; vidí je každý, kdo smí vidět projekt |
+| `PUT /api/projects/{id}/config` | ruční úprava autorem, projde bezpečnostní kontrolou |
+| `POST /api/projects/{id}/config/restore` | zahodí úpravy a vrátí verzi z poslední úspěšné analýzy |
 
 **AI vrací údaje, soubory skládá server.** Claude odpovídá podle pevného schématu (typ projektu,
 příkazy, porty, proměnné, služby). `Dockerfile`, `docker-compose.yml` a `.env.example` z nich
@@ -310,8 +312,11 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
   nápověda pro AI a ke kontrole jejího výsledku.
 - **Kontrola odpovědi:** server ji porovná se soubory projektu. Neexistující složku, jiný typ
   projektu nebo chybějící databázi přidá do upozornění a sníží míru jistoty.
-- **Popis v detailu projektu:** `GET /api/projects/{id}` vrací popis a technologie z poslední
-  úspěšné analýzy (`ai_summary`). U zveřejněného projektu je vidí každý přihlášený, ostatní
+- **Ruční úpravy:** autor mění kopii v `project_configs`, výsledek AI zůstává. Nová analýza
+  upravenou konfiguraci nepřepíše. Úprava posílá `updated_at` verze, ze které vyšla; když se
+  konfigurace mezitím změnila, vrátí API `409 config_changed`.
+- **Popis v detailu projektu:** `GET /api/projects/{id}` vrací aktuální popis (i ručně upravený)
+  a technologie z analýzy, ze které vznikl (`ai_summary`). U zveřejněného projektu je vidí každý přihlášený, ostatní
   údaje analýzy jen autor.
 - **Běh na pozadí:** analýza běží ve vlastním vlákně backendu, nejvýše tři najednou, další čekají.
   Na každou drží proces zámek v PostgreSQL. Po pádu nebo restartu zámek zmizí a analýza se

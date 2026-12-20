@@ -35,6 +35,7 @@ from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
 from app.modules.ai.result import AnalysisResult
 from app.modules.ai.security import config_problems
 from app.modules.ai.templates import ConfigSource, build_config
+from app.modules.project_config.service import store_ai_version
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
@@ -275,8 +276,17 @@ def _finish(
     model: str | None = None,
     usage: AiUsage | None = None,
 ) -> None:
-    """Uloží konec analýzy. Už ukončenou analýzu nepřepíše."""
+    """Uloží konec analýzy, po úspěchu i konfiguraci projektu. Ukončenou analýzu nepřepíše."""
     usage = usage or AiUsage()
+    project_id = None
+    if result is not None:
+        # Zámek nejdřív na projekt, stejně jako při jeho mazání – jinak hrozí uváznutí.
+        project_id = db.scalar(
+            select(Project.id)
+            .join(Analysis, Analysis.project_id == Project.id)
+            .where(Analysis.id == analysis_id)
+            .with_for_update(read=True, key_share=True, of=Project)
+        )
     values: dict[str, Any] = {
         "status": "failed" if error_code else "succeeded",
         "error_code": error_code,
@@ -287,12 +297,15 @@ def _finish(
     }
     if model:
         values["model"] = model
-    db.execute(
+    finished = db.execute(
         update(Analysis)
         .where(Analysis.id == analysis_id, Analysis.status.in_(ACTIVE_STATUSES))
         .values(**values)
+        .returning(Analysis.commit_sha)
         .execution_options(synchronize_session=False)
-    )
+    ).one_or_none()
+    if finished and result is not None and project_id is not None:
+        store_ai_version(db, project_id, analysis_id, finished.commit_sha, result, keep_edits=True)
     db.commit()
 
 

@@ -29,8 +29,12 @@ MAX_WARNINGS = 10
 
 # Řídicí a neviditelné znaky, které umí změnit směr textu nebo rozbít uložení do databáze.
 _INVISIBLE = re.compile(
-    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069]"
+    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]"
 )
+
+
+def remove_invisible(text: str) -> str:
+    return _INVISIBLE.sub("", text)
 
 
 # --- Úprava popisných textů ---------------------------------------------------------------

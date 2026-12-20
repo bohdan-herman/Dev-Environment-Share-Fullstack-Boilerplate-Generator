@@ -12,6 +12,7 @@ from app.modules.ai.service import get_last_result
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.github_account.dependencies import UserGitHub
 from app.modules.github_account.service import has_github_token
+from app.modules.project_config.service import find_config
 from app.modules.projects import service
 from app.modules.projects.models import Project
 from app.modules.projects.schemas import (
@@ -36,7 +37,11 @@ AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není p
 def detail(db: Session, project: Project) -> ProjectDetail:
     """Detail projektu s popisem od AI; s připojeným GitHubem autora se kontroluje častěji."""
     result = ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
-    if analysis := get_last_result(db, project.id):
+    config = find_config(db, project.id)
+    # S ruční úpravou platí dál verze, kterou autor upravil, i když je nějaká analýza novější.
+    if config and config.analysis:
+        result.ai_summary = AiSummary.from_analysis(config.analysis, config.description)
+    elif analysis := get_last_result(db, project.id):
         result.ai_summary = AiSummary.from_analysis(analysis)
     return result
 

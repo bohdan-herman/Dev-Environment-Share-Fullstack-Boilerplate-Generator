@@ -8,7 +8,7 @@ a proměnným počítače, na kterém poběží. Co dělá samotný program v ko
 
 import posixpath
 import re
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,7 +60,8 @@ ALLOWED_IMAGES = frozenset(
 # COMPOSE_FILE by třeba nahradil zkontrolovaný docker-compose.yml jiným souborem.
 _DOCKER_VARIABLE = re.compile(r"(?:COMPOSE|DOCKER|BUILDKIT|BUILDX)_", re.IGNORECASE)
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# I samostatné poloviny znaků mimo základní Unicode, které databáze neumí uložit.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]")
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,19 @@ def _build_problems(build: Any, dockerfiles: set[str], folders: Collection[str])
         yield f"Složka {_quote(context)} v repozitáři (./{REPO_DIR}) není."
     elif dockerfile not in {"../" * (folder.count("/") + 1) + name for name in dockerfiles}:
         yield f"Dockerfile {_quote(dockerfile)} není mezi soubory konfigurace."
+
+
+def build_folders(files: Iterable[dict[str, str]]) -> frozenset[str]:
+    """Složky repozitáře, ze kterých se podle uložených (už zkontrolovaných) souborů sestavuje."""
+    folders = {"."}
+    for item in files:
+        if item["path"] == COMPOSE_FILE:
+            for service in _load_yaml(item["content"])["services"].values():
+                build = service.get("build")
+                if build:
+                    folder = posixpath.normpath(build["context"])
+                    folders.add(folder.removeprefix(f"{REPO_DIR}/"))
+    return frozenset(folders)
 
 
 def _environment_problems(environment: Any) -> Iterator[str]:

@@ -269,8 +269,8 @@ Index na (`user_id`, `created_at`) slouží k počítání měsíčního limitu.
 | `project_id` | `uuid` | NOT NULL, unikátní, FK → `projects.id`, `ON DELETE CASCADE` | projekt (nejvýše jedna konfigurace) |
 | `analysis_id` | `uuid` | FK → `analyses.id`, `ON DELETE SET NULL` | analýza, ze které konfigurace vznikla |
 | `commit_sha` | `varchar(40)` | | commit, pro který konfigurace platí |
-| `description` | `text` | | popis projektu v češtině |
-| `files` | `jsonb` | NOT NULL, výchozí `[]` | soubory konfigurace |
+| `description` | `text` | NOT NULL | popis projektu v češtině |
+| `files` | `jsonb` | NOT NULL, výchozí `[]` | soubory konfigurace, prázdné = projekt nejde spustit |
 | `is_edited` | `boolean` | NOT NULL, výchozí `false` | autor konfiguraci ručně upravil |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas vytvoření |
 | `updated_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas poslední změny |
@@ -301,7 +301,8 @@ Tvar položek v `files`:
 - **Jedna běžící analýza na projekt** – hlídá ji částečný unikátní index na `project_id` pro stavy
   `pending` a `running`, takže ji neobejdou ani souběžné požadavky.
 - **Výsledek AI a konfigurace jsou oddělené** – `analyses.result` se nemění, ruční úpravy jdou do
-  `project_configs`. Autor se tak může vždy vrátit k verzi od AI.
+  `project_configs`. Autor se tak může vždy vrátit k verzi od AI. Nová analýza ručně upravenou
+  konfiguraci (`is_edited`) nepřepíše.
 
 ## 6. Migrace
 
@@ -315,6 +316,7 @@ Tvar položek v `files`:
 | `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
 | `0007` | připojený GitHub: zašifrovaný token u propojeného účtu |
 | `0008` | AI analýzy: tabulka `analyses` |
+| `0009` | konfigurace projektu: tabulka `project_configs` |
 
 ```bash
 cd backend

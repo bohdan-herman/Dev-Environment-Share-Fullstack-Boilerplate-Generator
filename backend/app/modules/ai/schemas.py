@@ -53,7 +53,7 @@ class AnalysisDetail(AnalysisSummary):
 
 
 class AiSummary(BaseModel):
-    """Co o projektu napsala AI. Vidí to každý, kdo smí vidět projekt."""
+    """Popis projektu od AI s úpravami autora. Vidí ho každý, kdo smí vidět projekt."""
 
     project_type: ProjectType
     description: str
@@ -63,11 +63,13 @@ class AiSummary(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_analysis(cls, analysis: Analysis) -> Self:
-        return cls.model_validate(
-            (analysis.result or {})
-            | {"commit_sha": analysis.commit_sha, "created_at": analysis.finished_at}
-        )
+    def from_analysis(cls, analysis: Analysis, description: str | None = None) -> Self:
+        """`description` je aktuální popis, který mohl autor projektu upravit."""
+        data = (analysis.result or {}) | {
+            "commit_sha": analysis.commit_sha,
+            "created_at": analysis.finished_at,
+        }
+        return cls.model_validate(data | ({"description": description} if description else {}))
 
 
 class AnalysisQuotaOut(BaseModel):
