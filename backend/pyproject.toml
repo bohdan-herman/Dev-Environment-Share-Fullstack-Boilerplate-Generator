@@ -18,6 +18,8 @@ dependencies = [
     "anthropic>=2.25,<3",
     # Síťová vrstva anthropic SDK (časový limit odpovědi, náhrada sítě v testech).
     "httpx2>=2.18,<3",
+    # Čtení a zápis docker-compose.yml.
+    "pyyaml>=6.0.2",
 ]
 
 [project.optional-dependencies]

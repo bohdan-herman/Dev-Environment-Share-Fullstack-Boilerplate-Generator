@@ -287,6 +287,18 @@ vytvoří server podle vlastních šablon. Výsledek je tak vždy platný a dá 
 | `databases` | `postgresql`, `mysql`, `mongodb`, `redis`, `sqlite` |
 | `warnings`, `confidence` | co je nejisté a jak jistý si výsledkem Claude je |
 
+Z těchto údajů server složí `Dockerfile`, `docker-compose.yml` a `.env.example` a uloží je
+k výsledku jako `files`. Počítají s tím, že repozitář leží ve složce `repo` vedle nich, a nic
+v něm nemění:
+
+- každá služba má svůj `Dockerfile` (u více služeb `Dockerfile.<služba>`). Když ho má projekt
+  vlastní a použitelný (celý, bez tajných hodnot, s jasným spuštěním), převezme se jeho obsah,
+- databáze běží z oficiálních image s uživatelem, heslem i názvem `app` a služby na ně počkají,
+- porty jsou dostupné jen z počítače uživatele (`127.0.0.1`). Obsazený port jde změnit proměnnou
+  `HOST_PORT_<SLUŽBA>`,
+- tajné proměnné mají v `.env.example` zástupnou hodnotu; klíče k cizím službám zůstávají prázdné
+  s poznámkou „DOPLŇTE“.
+
 Délky, rozsahy a tvary hodnot hlídá server. Příliš dlouhé popisné texty zkrátí, neplatné údaje
 pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný port) odmítne.
 

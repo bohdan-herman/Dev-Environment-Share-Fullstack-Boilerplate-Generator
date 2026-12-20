@@ -10,11 +10,18 @@ from app.modules.ai.models import Analysis
 from app.modules.ai.result import AnalysisResult, ProjectType
 
 
+class ConfigFileOut(BaseModel):
+    path: str
+    content: str
+
+
 class StoredResult(AnalysisResult):
     """Uložený výsledek analýzy."""
 
     # Co se do vstupu pro AI nedostalo celé a kolik hodnot se skrylo.
     input_notes: list[str] = []
+    # Soubory ke spuštění složené ze šablon. Prázdné, když projekt spustit nejde.
+    files: list[ConfigFileOut] = []
 
 
 class AnalysisError(BaseModel):

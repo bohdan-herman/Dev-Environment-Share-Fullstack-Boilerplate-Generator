@@ -12,7 +12,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,6 +33,7 @@ from app.modules.ai.context import AiContext, build_context
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
 from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
 from app.modules.ai.result import AnalysisResult
+from app.modules.ai.templates import ConfigSource, build_config
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
@@ -230,6 +231,7 @@ class _Task:
     prompt: str
     input_notes: list[str]
     facts: ProjectFacts
+    config_source: ConfigSource
 
 
 def _start(db: Session, analysis_id: uuid.UUID) -> _Task | None:
@@ -251,7 +253,12 @@ def _start(db: Session, analysis_id: uuid.UUID) -> _Task | None:
     analysis.commit_sha = project.commit_sha
     context = build_context(project)
     facts = ProjectFacts.from_project(project)
-    task = _Task(build_prompt(context, facts.detection), _input_notes(context), facts)
+    task = _Task(
+        prompt=build_prompt(context, facts.detection),
+        input_notes=_input_notes(context),
+        facts=facts,
+        config_source=ConfigSource.from_project(project),
+    )
     db.commit()
     return task
 
@@ -309,7 +316,11 @@ def run_analysis(analysis_id: uuid.UUID, session_factory: SessionFactory) -> Non
                 system=SYSTEM_PROMPT, prompt=task.prompt, schema=AnalysisResult
             )
         output = check_result(answer.output, task.facts)
-        result = output.model_dump(mode="json") | {"input_notes": task.input_notes}
+        files = [asdict(item) for item in build_config(output, task.config_source)]
+        result = output.model_dump(mode="json") | {
+            "input_notes": task.input_notes,
+            "files": files,
+        }
         with session_factory() as db:
             _finish(db, analysis_id, result=result, model=answer.model, usage=answer.usage)
         logger.info("Analýza %s dokončena", analysis_id)
