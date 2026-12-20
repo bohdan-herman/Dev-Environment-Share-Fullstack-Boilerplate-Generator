@@ -20,6 +20,13 @@ DATABASE_NAMES = {
 }
 
 
+def repo_folders(project: Project) -> frozenset[str]:
+    """Skutečné složky repozitáře, "." = kořen. Odkaz na složku mezi ně nepatří."""
+    items = [*project.file_tree, *project.key_files]
+    parents = {str(parent) for item in items for parent in PurePosixPath(item["path"]).parents}
+    return frozenset(parents | {item["path"] for item in items if item.get("type") == "dir"})
+
+
 @dataclass(frozen=True)
 class ProjectFacts:
     """Údaje o projektu platné v okamžiku, kdy analýza začala."""
@@ -30,15 +37,15 @@ class ProjectFacts:
 
     @classmethod
     def from_project(cls, project: Project) -> "ProjectFacts":
-        folders = {
-            str(parent)
-            for item in project.file_tree
-            for parent in PurePosixPath(item["path"]).parents
-        } | {item["path"] for item in project.file_tree if item.get("type") == "dir"}
         return cls(
             detection=detect_project(project),
-            folders=None if project.tree_truncated else frozenset(folders),
+            folders=None if project.tree_truncated else repo_folders(project),
         )
+
+
+def add_warnings(result: AnalysisResult, warnings: list[str]) -> AnalysisResult:
+    """Upozornění serveru patří před ta od AI, aby je limit počtu neodřízl."""
+    return result.model_copy(update={"warnings": (warnings + result.warnings)[:MAX_WARNINGS]})
 
 
 def check_result(result: AnalysisResult, facts: ProjectFacts) -> AnalysisResult:
@@ -75,9 +82,4 @@ def check_result(result: AnalysisResult, facts: ProjectFacts) -> AnalysisResult:
         confidence = "low"
     elif confidence == "high":
         confidence = "medium"
-    return result.model_copy(
-        update={
-            "warnings": (warnings + result.warnings)[:MAX_WARNINGS],
-            "confidence": confidence,
-        }
-    )
+    return add_warnings(result, warnings).model_copy(update={"confidence": confidence})

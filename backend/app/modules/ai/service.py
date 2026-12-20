@@ -27,12 +27,13 @@ from app.modules.ai.analysis_errors import (
     ERROR_INTERRUPTED,
     ERROR_PROJECT_DELETED,
 )
-from app.modules.ai.checks import ProjectFacts, check_result
+from app.modules.ai.checks import ProjectFacts, add_warnings, check_result, repo_folders
 from app.modules.ai.client import AiNotConfiguredError, AiOutputError, AiUsage, create_ai_client
 from app.modules.ai.context import AiContext, build_context
 from app.modules.ai.models import ACTIVE_STATUSES, Analysis
 from app.modules.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_prompt
 from app.modules.ai.result import AnalysisResult
+from app.modules.ai.security import config_problems
 from app.modules.ai.templates import ConfigSource, build_config
 from app.modules.projects.models import Project
 from app.modules.users.models import User
@@ -232,6 +233,7 @@ class _Task:
     input_notes: list[str]
     facts: ProjectFacts
     config_source: ConfigSource
+    folders: frozenset[str]
 
 
 def _start(db: Session, analysis_id: uuid.UUID) -> _Task | None:
@@ -258,6 +260,7 @@ def _start(db: Session, analysis_id: uuid.UUID) -> _Task | None:
         input_notes=_input_notes(context),
         facts=facts,
         config_source=ConfigSource.from_project(project),
+        folders=repo_folders(project),
     )
     db.commit()
     return task
@@ -316,10 +319,18 @@ def run_analysis(analysis_id: uuid.UUID, session_factory: SessionFactory) -> Non
                 system=SYSTEM_PROMPT, prompt=task.prompt, schema=AnalysisResult
             )
         output = check_result(answer.output, task.facts)
-        files = [asdict(item) for item in build_config(output, task.config_source)]
+        files = build_config(output, task.config_source)
+        if files and (problems := config_problems(files, task.folders)):
+            # Popis projektu platí dál, jen ho nejde spustit.
+            logger.warning("Analýza %s: konfigurace neprošla kontrolou", analysis_id)
+            files = []
+            output = add_warnings(
+                output,
+                [f"Konfigurace neprošla bezpečnostní kontrolou. {problems[0].message}"],
+            )
         result = output.model_dump(mode="json") | {
             "input_notes": task.input_notes,
-            "files": files,
+            "files": [asdict(item) for item in files],
         }
         with session_factory() as db:
             _finish(db, analysis_id, result=result, model=answer.model, usage=answer.usage)

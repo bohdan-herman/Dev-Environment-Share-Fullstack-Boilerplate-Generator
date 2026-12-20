@@ -180,6 +180,31 @@ def test_whole_analysis(api: TestClient, jan: User, project: Project, runner: Ma
     assert done["finished_at"] is not None
 
 
+def test_unsafe_config_is_not_saved(
+    api: TestClient,
+    jan: User,
+    project: Project,
+    runner: ManualRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Popis projektu zůstane, nebezpečné soubory ne."""
+    python = FAKE_RESULTS["python"]
+    services = [python["services"][0] | {"image": "evil/miner:1"}]
+    monkeypatch.setitem(FAKE_RESULTS, "python", python | {"services": services})
+    started = api.post(url(project), headers=auth(jan)).json()
+    runner.finish()
+
+    done = api.get(url(project, started["id"]), headers=auth(jan)).json()
+
+    assert done["status"] == "succeeded"
+    assert "FastAPI" in done["result"]["description"]
+    assert done["result"]["files"] == []
+    assert done["result"]["warnings"][0] == (
+        "Konfigurace neprošla bezpečnostní kontrolou. "
+        "Image „evil/miner:1“ není na seznamu povolených."
+    )
+
+
 def test_failed_analysis_explains_reason(
     api: TestClient, db_session: Session, jan: User, runner: ManualRunner
 ) -> None:

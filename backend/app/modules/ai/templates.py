@@ -18,13 +18,18 @@ import yaml
 
 from app.modules.ai.detection import COMPOSE_FILES
 from app.modules.ai.result import AnalysisResult, Database, EnvironmentVariable, Service
-from app.modules.ai.secrets import mask_secrets
+from app.modules.ai.secrets import is_real_secret, mask_secrets
+from app.modules.ai.security import (
+    COMPOSE_FILE,
+    ENV_EXAMPLE_FILE,
+    ENV_FILE,
+    REPO_DIR,
+    ConfigFile,
+    dockerfile_problems,
+    is_docker_variable,
+    parse_dockerfile,
+)
 from app.modules.projects.models import Project
-
-REPO_DIR = "repo"
-COMPOSE_FILE = "docker-compose.yml"
-ENV_FILE = ".env"
-ENV_EXAMPLE_FILE = ".env.example"
 
 # Přihlašovací údaje místní databáze. Stejné uvádí i zadání pro Claude (prompts.py).
 DB_USER = "app"
@@ -69,12 +74,6 @@ DATABASE_SERVICES: dict[Database, dict[str, Any]] = {
         "healthcheck": {"test": ["CMD", "redis-cli", "ping"]},
     },
 }
-
-
-@dataclass(frozen=True)
-class ConfigFile:
-    path: str
-    content: str
 
 
 @dataclass(frozen=True)
@@ -148,27 +147,17 @@ def _compose_builds(project: Project) -> dict[str, str | None]:
     return builds
 
 
-def _parse_dockerfile(content: str) -> list[tuple[str, str]]:
-    """Instrukce a jejich argumenty, bez komentářů a s připojenými pokračovacími řádky."""
-    lines = [line for line in content.splitlines() if not line.lstrip().startswith("#")]
-    joined = re.sub(r"\\[ \t]*\n", " ", "\n".join(lines))
-    instructions = [line.strip().split(maxsplit=1) for line in joined.splitlines() if line.strip()]
-    return [(parts[0].upper(), parts[1] if len(parts) > 1 else "") for parts in instructions]
-
-
 def _usable_dockerfile(item: dict[str, Any], context: str) -> OwnDockerfile | None:
     """Použije se jen celý soubor, u kterého je jasné, co spouští a že nic dalšího nechce."""
     content = item.get("content")
     if not content or item.get("truncated") or mask_secrets(content)[1]:
         return None
-    instructions = _parse_dockerfile(content)
-    stages = [index for index, (name, _) in enumerate(instructions) if name == "FROM"]
-    if not stages or any(name == "RUN" and "--mount=type=s" in arg for name, arg in instructions):
+    if dockerfile_problems(content):
         return None
+    instructions = parse_dockerfile(content)
+    stages = [index for index, (name, _) in enumerate(instructions) if name == "FROM"]
     last_stage = instructions[stages[-1] :]
     images = [word for word in last_stage[0][1].split() if not word.startswith("--")]
-    if not images:
-        return None
     is_static = PurePosixPath(images[0]).name.startswith(("nginx", "httpd"))
     if not is_static and not {"CMD", "ENTRYPOINT"} & {name for name, _ in last_stage}:
         return None
@@ -291,7 +280,7 @@ def _env_example(variables: list[EnvironmentVariable], has_database: bool) -> st
     for item in variables:
         value = item.example
         note = item.description
-        if item.is_secret:
+        if item.is_secret or is_real_secret(item.name, item.example):
             value = _secret_placeholder(item.name, has_database)
             if not value:
                 note = f"DOPLŇTE: {note}"
@@ -355,7 +344,11 @@ def build_config(result: AnalysisResult, source: ConfigSource) -> list[ConfigFil
         compose["volumes"] = {f"{database}-data": {} for database in databases}
 
     # PORT nastavuje docker-compose.yml každé službě zvlášť.
-    variables = [item for item in result.environment if item.name != "PORT"]
+    variables = [
+        item
+        for item in result.environment
+        if item.name != "PORT" and not is_docker_variable(item.name)
+    ]
     return [
         ConfigFile(COMPOSE_FILE, "".join(notes) + _yaml(compose)),
         *files,

@@ -89,6 +89,23 @@ def _mask_value(match: re.Match[str]) -> str:
     return f"{prefix}{MASK}{ending}"
 
 
+def contains_known_secret(text: str) -> bool:
+    """Hodnota, která se pozná sama podle tvaru: token, soukromý klíč, adresa webhooku."""
+    return any(pattern.search(text) for pattern in (_KNOWN_SECRETS, _WEBHOOK, _AUTH_HEADER))
+
+
+def is_real_secret(name: str, value: str) -> bool:
+    """Tajná proměnná s hodnotou, která nevypadá jako zástupný text, ale jako vygenerovaná."""
+    if contains_known_secret(value):
+        return True
+    url_password = re.search(r"://[^\s:/@]{0,200}:([^\s@]{1,300})@", value)
+    if url_password:
+        value = url_password.group(1)
+    elif not re.search(rf"{_NAME}\Z", name):
+        return False
+    return len(value) >= 16 and bool(re.search(r"\d", value) and re.search(r"[A-Za-z]", value))
+
+
 def mask_secrets(text: str) -> tuple[str, int]:
     """Vrátí text se skrytými hodnotami a jejich počet."""
     before = text.count(MASK)

@@ -389,7 +389,10 @@ docker-compose.yml     PostgreSQL pro vývoj
   jen obsah veřejného repozitáře, žádné údaje o uživateli.
 - **Kontrola konfigurace** platí pro výsledek AI i ruční úpravy: jen povolené základní image,
   zákaz `privileged`, sítě `host`, připojení složek hostitele a `docker.sock`, porty jen na
-  `127.0.0.1`.
+  `127.0.0.1`. Kontrola povoluje jen známá nastavení, všechno ostatní odmítne. Hlídá i méně
+  nápadné cesty: proměnné, které by se doplnily z počítače uživatele, `COMPOSE_FILE` v `.env`
+  nebo skutečné klíče v souborech. Když neprojde výsledek AI, zůstane popis projektu bez souborů
+  ke spuštění; ruční úpravu server odmítne chybou `422 unsafe_config` se seznamem důvodů.
 - **Skripty** vkládají hodnoty z repozitáře (název, větev) vždy escapované.
 - **Zbytkové riziko:** kontrola omezuje kontejner, ne samotný cizí program. Uživatel proto před
   stažením balíčku uvidí upozornění, že spouští cizí kód.

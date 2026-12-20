@@ -273,6 +273,8 @@ def test_usable_dockerfile(dockerfile: str) -> None:
         "FROM node:24\nRUN --mount=type=secret,id=npm npm ci\nCMD x\n",
         "FROM node:24\nENV DB_PASSWORD=" + "Tajne-Heslo-42\nCMD x\n",
         "FROM\nCMD x\n",
+        "FROM evil/miner\nCMD x\n",
+        "FROM node:24\nRUN --network=host x\nCMD x\n",
         "FROM --platform=linux/amd64\nCMD x\n",
     ],
 )
