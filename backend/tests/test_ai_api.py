@@ -175,6 +175,8 @@ def test_whole_analysis(api: TestClient, jan: User, project: Project, runner: Ma
     assert "FastAPI" in done["result"]["description"]
     assert done["result"]["services"][0]["port"] == 8000
     assert done["result"]["input_notes"] == []
+    paths = [item["path"] for item in done["result"]["files"]]
+    assert paths == ["docker-compose.yml", "Dockerfile", ".env.example"]
     assert done["finished_at"] is not None
 
 
