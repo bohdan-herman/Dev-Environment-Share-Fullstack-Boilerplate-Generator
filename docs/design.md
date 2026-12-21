@@ -104,6 +104,7 @@ dojezd `EASE_OUT` a nikdy neblokují ovládání.
 | Hlavní tlačítko | záře pod tlačítkem, při najetí přes něj přejede odlesk, stisk tlačítko zmenší | `buttonClasses` |
 | Hlavička | nahoře průhledná, po odrolování poloprůhledná s rozostřením | `Header` |
 | Navigace | podklad aktivní položky se plynule přesune | `Header` |
+| Průběh AI analýzy | barevný úsek přejíždí přes lištu, dokud analýza neskončí | `AiPanel` |
 | Přepínač režimu | ikona slunce/měsíce se otočí | `ThemeToggle` |
 | Pozadí úvodu a přihlášení | mřížka a pomalu plující barevné záře | `Backdrop` |
 
@@ -238,7 +239,7 @@ Prázdný stav: ilustrace + „Zatím nemáte žádný projekt“ + [ Přidat pr
 Načítání: tři šedé zástupné karty (skeleton).
 ```
 
-### 7.6 Detail projektu (dashboard na jednu obrazovku)
+### 7.6 Detail projektu (dashboard)
 
 ```
 ← Moje projekty
@@ -247,6 +248,10 @@ Načítání: tři šedé zástupné karty (skeleton).
 ┌ Jazyk ──────┐┌ Licence ────┐┌ Hvězdy ─────┐┌ Výchozí větev ┐
 │ </> Python  ││ ⚖ MIT       ││ ☆ 20 520    ││ ⑂ master      │
 └─────────────┘└─────────────┘└─────────────┘└───────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ✦ AI analýza [Python]                       Zbývá analýz: 4 z 5 [Analyzovat znovu]│
+│   Analýza je hotová · před 5 minutami · commit ee53314                           │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ┌ Verze kódu   [⑂ master výchozí ▾] [⟳] ┐┌ Struktura      739 souborů, 138 složek ┐
 │ (SR) docs: release notes…             ││ ▸ .github/                             │
 │      Sebastián · před 2 dny  ee53314↗ ││ ▸ docs/                                │
@@ -259,6 +264,17 @@ Načítání: tři šedé zástupné karty (skeleton).
 └───────────────────────────────────────┘└────────────────────────────────────────┘
 Na mobilu vše pod sebou. Výběr větve otevře seznam větví z GitHubu (výběrem se rovnou přepne).
 ```
+
+Panel **AI analýza** vidí jen autor projektu. Jeho stavy:
+
+| Stav | Co uživatel vidí |
+|---|---|
+| projekt bez analýzy | k čemu analýza slouží, tlačítko **Analyzovat** a zbývající počet analýz |
+| čeká / běží | lišta průběhu, zablokované tlačítko; stav se obnovuje každé 2 s, i po novém otevření stránky |
+| hotovo | typ projektu, kdy a ze kterého commitu výsledek vznikl, **Analyzovat znovu** |
+| chyba | důvod a **Zkusit znovu**; předchozí výsledek zůstává v platnosti |
+| nejde spustit | vysvětlení: AI není na serveru zapnutá, prázdný repozitář, vyčerpaný limit (a od kdy půjde dál) |
+| výpadek spojení | upozornění po třech neúspěšných dotazech, stránka se ptá dál |
 
 ### 7.7 Můj účet
 

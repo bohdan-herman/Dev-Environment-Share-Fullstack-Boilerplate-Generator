@@ -38,6 +38,7 @@ export function makeProject(overrides: Partial<ProjectDetail> = {}): ProjectDeta
       { path: 'logo.png', size: 5_000_000, truncated: false, skipped: 'too_large' },
     ],
     tree_truncated: false,
+    ai_summary: null,
     ...overrides,
   }
 }

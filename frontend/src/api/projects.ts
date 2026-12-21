@@ -1,5 +1,6 @@
 /** Volání endpointů projektů (/api/projects). */
 
+import type { AiSummary } from './ai'
 import { apiFetch } from './client'
 
 export type ProjectStatus = 'draft' | 'published'
@@ -52,6 +53,8 @@ export interface ProjectDetail extends ProjectSummary {
   file_tree: TreeItem[]
   key_files: KeyFileInfo[]
   tree_truncated: boolean
+  /** Výsledek poslední úspěšné AI analýzy (null = projekt se ještě neanalyzoval). */
+  ai_summary: AiSummary | null
 }
 
 export function createProject(repoUrl: string): Promise<ProjectDetail> {

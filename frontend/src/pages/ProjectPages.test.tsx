@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '../api/client'
+import { makeAiStatus } from '../test/ai'
 import { makeProject } from '../test/projects'
 import {
   apiError,
@@ -20,8 +21,14 @@ const LOGGED_IN = {
   '/api/auth/me': { status: 200, body: TEST_USER },
 }
 
+// Detail vlastního projektu načítá i stav AI analýzy (vlastní testy má AiPanel.test.tsx).
+const AI_PANEL = {
+  '/api/ai/status': { status: 200, body: makeAiStatus() },
+  [`/api/projects/${PROJECT.id}/analyses`]: { status: 200, body: [] },
+}
+
 function mockApi(responses: Record<string, MockResponse | MockResponse[]>) {
-  return mockFetch({ ...LOGGED_IN, ...responses })
+  return mockFetch({ ...LOGGED_IN, ...AI_PANEL, ...responses })
 }
 
 beforeEach(() => {

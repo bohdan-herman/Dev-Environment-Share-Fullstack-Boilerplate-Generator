@@ -22,6 +22,7 @@ import { Card } from '../components/ui/Card'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Skeleton } from '../components/ui/Skeleton'
+import { AiPanel } from '../features/ai/AiPanel'
 import { useAuth } from '../features/auth/useAuth'
 import { cn } from '../lib/cn'
 import { formErrorMessage } from '../features/auth/validation'
@@ -157,7 +158,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
   }
 
   return (
-    <article className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+    <article className="flex flex-col gap-4">
       <Reveal as="div">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
@@ -218,9 +219,15 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
         </section>
       </Reveal>
 
-      {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř.
+      {isOwner && (
+        <Reveal delay={0.08}>
+          <AiPanel project={project} onAnalysed={refresh} />
+        </Reveal>
+      )}
+
+      {/* Na širokých obrazovkách vyplní zbytek okna (nejméně 28 rem); panely se posouvají uvnitř.
           Na tabletu stojí verze kódu a klíčové soubory vedle sebe, struktura pod nimi. */}
-      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-24rem)] lg:min-h-112 lg:grid-cols-12">
         <div className="grid min-h-0 min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-5 lg:flex lg:flex-col">
           {/* Nad ostatními panely – seznam větví z karty se překrývá přes panel pod ní. */}
           <Reveal delay={0.1} className="relative z-20">
@@ -298,8 +305,7 @@ export function ProjectDetailPage() {
   const notFound = error instanceof ApiError && (error.status === 404 || error.status === 422)
 
   return (
-    // Na širokých obrazovkách zabere dashboard přesně výšku okna pod hlavičkou.
-    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 lg:h-[calc(100dvh-4rem)]">
+    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5">
       <nav className="text-sm">
         <Link to="/projects" className="text-link hover:underline">
           ← Moje projekty
