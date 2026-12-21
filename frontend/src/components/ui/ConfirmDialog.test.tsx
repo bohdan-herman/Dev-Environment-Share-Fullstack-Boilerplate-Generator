@@ -53,6 +53,15 @@ describe('ConfirmDialog', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
   })
 
+  it('překryje celou stránku, i když je uvnitř karty', async () => {
+    const { container } = render(<Harness />)
+
+    const dialog = await openDialog()
+
+    expect(container).not.toContainElement(dialog)
+    expect(document.body).toContainElement(dialog)
+  })
+
   it('po otevření je fokus na bezpečné volbě Zrušit', async () => {
     render(<Harness />)
 
