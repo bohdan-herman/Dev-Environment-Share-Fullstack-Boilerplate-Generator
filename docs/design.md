@@ -135,6 +135,7 @@ celý najednou, ukázky kroků ukážou rovnou výsledek a spojovací čára je 
 |---|---|---|
 | `Button` | primární, sekundární, nebezpečná; velikosti sm/md; `loading`, `disabled` | 24 |
 | `Input` / `FormField` | popisek, nápověda, chyba (`aria-invalid`, `aria-describedby`) | 24 |
+| `Textarea` | víceřádkové pole, vzhled a chyba jako `Input` | výstup 2, 17 |
 | `Card` | ohraničená plocha, volitelně odkaz | 24 |
 | `Alert` | chyba, úspěch, informace (`role="alert"` / `status`) | 24 |
 | `Spinner` | načítání s textem pro čtečky | 24 |
@@ -252,6 +253,13 @@ Načítání: tři šedé zástupné karty (skeleton).
 │ ✦ AI analýza [Python]                       Zbývá analýz: 4 z 5 [Analyzovat znovu]│
 │   Analýza je hotová · před 5 minutami · commit ee53314                           │
 └──────────────────────────────────────────────────────────────────────────────────┘
+┌ Popis a konfigurace [Upraveno ručně]               [Vrátit verzi od AI] [Upravit]┐
+│ Knihovna pro příkazovou řádku…  ┌ docker-compose.yml │ Dockerfile │ .env.example┐│
+│ (Python) (Click) (Rich)         │ services:                         [Kopírovat] ││
+│ ┌ Upozornění ─────────────────┐ │   api:                                        ││
+│ │ • Repozitář neobsahuje testy│ │     build: …                                  ││
+│ └─────────────────────────────┘ └───────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────────┘
 ┌ Verze kódu   [⑂ master výchozí ▾] [⟳] ┐┌ Struktura      739 souborů, 138 složek ┐
 │ (SR) docs: release notes…             ││ ▸ .github/                             │
 │      Sebastián · před 2 dny  ee53314↗ ││ ▸ docs/                                │
@@ -275,6 +283,16 @@ Panel **AI analýza** vidí jen autor projektu. Jeho stavy:
 | chyba | důvod a **Zkusit znovu**; předchozí výsledek zůstává v platnosti |
 | nejde spustit | vysvětlení: AI není na serveru zapnutá, prázdný repozitář, vyčerpaný limit (a od kdy půjde dál) |
 | výpadek spojení | upozornění po třech neúspěšných dotazech, stránka se ptá dál |
+
+Sekce **Popis a konfigurace** se ukáže po první úspěšné analýze:
+
+- Vidí ji každý, kdo vidí projekt. Upozornění a jistotu AI vidí jen autor, ten může i upravovat.
+- Soubory jsou v záložkách, přechází se mezi nimi i šipkami, klávesami Home a End.
+- **Upravit** otevře popis a soubory najednou. Tečka u záložky značí neuloženou změnu (modrá)
+  nebo chybu (červená). Když úprava neprojde bezpečnostní kontrolou, otevře se soubor
+  s chybou a důvod je pod ním.
+- Rozepsaná úprava se neztratí výpadkem ani omylem: před zrušením, odchodem ze stránky
+  a zavřením karty se aplikace zeptá. Změnu uloženou v jiné kartě úprava nepřepíše.
 
 ### 7.7 Můj účet
 

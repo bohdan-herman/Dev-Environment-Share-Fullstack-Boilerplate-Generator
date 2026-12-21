@@ -19,6 +19,21 @@ export interface AnalysisSummary {
   finished_at: string | null
 }
 
+/** Část výsledku analýzy, kterou stránka zobrazuje autorovi. */
+export interface AnalysisResult {
+  /** Na co si dát pozor, co je nejisté nebo se musí udělat ručně. */
+  warnings: string[]
+  /** Jak jisté je, že se projekt spustí. */
+  confidence: 'high' | 'medium' | 'low'
+  /** Co AI nedostala celé (vynechané soubory, skryté tajné hodnoty). */
+  input_notes: string[]
+}
+
+export interface AnalysisDetail extends AnalysisSummary {
+  /** Jen u úspěšné analýzy. */
+  result: AnalysisResult | null
+}
+
 /** Shrnutí poslední úspěšné analýzy – součást detailu projektu. */
 export interface AiSummary {
   project_type: ProjectType
@@ -59,6 +74,12 @@ export function listAnalyses(projectId: string, signal?: AbortSignal): Promise<A
   return apiFetch<AnalysisSummary[]>(analysesPath(projectId), { signal })
 }
 
-export function getAnalysis(projectId: string, analysisId: string): Promise<AnalysisSummary> {
-  return apiFetch<AnalysisSummary>(`${analysesPath(projectId)}/${encodeURIComponent(analysisId)}`)
+export function getAnalysis(
+  projectId: string,
+  analysisId: string,
+  signal?: AbortSignal,
+): Promise<AnalysisDetail> {
+  return apiFetch<AnalysisDetail>(`${analysesPath(projectId)}/${encodeURIComponent(analysisId)}`, {
+    signal,
+  })
 }

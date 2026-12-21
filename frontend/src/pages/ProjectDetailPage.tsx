@@ -24,6 +24,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Skeleton } from '../components/ui/Skeleton'
 import { AiPanel } from '../features/ai/AiPanel'
 import { useAuth } from '../features/auth/useAuth'
+import { ConfigSection } from '../features/config/ConfigSection'
 import { cn } from '../lib/cn'
 import { formErrorMessage } from '../features/auth/validation'
 import { CodeVersion } from '../features/projects/CodeVersion'
@@ -222,6 +223,17 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
       {isOwner && (
         <Reveal delay={0.08}>
           <AiPanel project={project} onAnalysed={refresh} />
+        </Reveal>
+      )}
+
+      {project.ai_summary && (
+        <Reveal delay={0.09}>
+          <ConfigSection
+            projectId={project.id}
+            summary={project.ai_summary}
+            canEdit={isOwner}
+            onRestored={refresh}
+          />
         </Reveal>
       )}
 

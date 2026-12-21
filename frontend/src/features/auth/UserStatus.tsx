@@ -44,8 +44,9 @@ export function UserStatus({ onAction, fullWidth = false, className }: UserStatu
           onClick={async () => {
             onAction?.()
             // Nejdřív odejít z případné chráněné stránky, jinak by po odhlášení
-            // ProtectedRoute přesměrovala na přihlášení.
-            navigate('/')
+            // ProtectedRoute přesměrovala na přihlášení. Nahrazení historie nezdrží ani
+            // dotaz na neuložené úpravy konfigurace.
+            navigate('/', { replace: true })
             await logout()
             showToast('Byli jste odhlášeni.', 'info')
           }}

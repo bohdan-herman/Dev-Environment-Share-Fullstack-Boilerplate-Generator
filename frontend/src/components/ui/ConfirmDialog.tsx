@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Button } from './Button'
 
@@ -19,6 +20,8 @@ interface ConfirmDialogProps {
 /**
  * Potvrzovací dialog. Po otevření je fokus na tlačítku Zrušit (bezpečná volba),
  * Escape nebo kliknutí mimo dialog ho zavře, Tab zůstává uvnitř dialogu.
+ *
+ * Vykresluje se přímo do <body>: uvnitř karty s rozostřeným pozadím by překryl jen ji.
  */
 export function ConfirmDialog({
   open,
@@ -71,7 +74,7 @@ export function ConfirmDialog({
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
       onMouseDown={(event) => {
@@ -101,6 +104,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
