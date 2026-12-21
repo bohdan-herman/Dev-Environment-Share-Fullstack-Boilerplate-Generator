@@ -230,6 +230,10 @@ def test_own_dockerfile_is_used() -> None:
     assert services["web"]["build"]["context"] == "./repo"
 
 
+def test_own_dockerfile_gets_unix_line_endings() -> None:
+    assert build({"Dockerfile": DOCKERFILE.replace("\n", "\r\n")})["Dockerfile"] == DOCKERFILE
+
+
 def test_build_folder_is_taken_from_own_compose() -> None:
     own_compose = (
         "services:\n  x:\n    build:\n      context: .\n      dockerfile: api/Dockerfile\n"

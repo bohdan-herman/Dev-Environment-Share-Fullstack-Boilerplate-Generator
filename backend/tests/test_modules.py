@@ -20,6 +20,7 @@ def test_every_module_has_its_own_router() -> None:
         "/github",
         "/ai",
         "/projects/{project_id}/analyses",
+        "/projects/{project_id}/config",
     }
 
 
