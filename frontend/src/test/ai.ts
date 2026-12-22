@@ -29,4 +29,6 @@ export const AI_SUMMARY: AiSummary = {
   technologies: ['Python', 'Click'],
   commit_sha: '3f2a9c1e7b4d5a6f8e9d0c1b2a3f4e5d6c7b8a90',
   created_at: '2026-12-20T10:00:30Z',
+  is_outdated: false,
+  newer_analysis: null,
 }

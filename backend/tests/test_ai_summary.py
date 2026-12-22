@@ -19,7 +19,15 @@ from app.modules.users.models import User
 from tests.test_ai_api import ManualRunner, add_analysis, add_project
 from tests.test_projects_api import auth, make_user
 
-SUMMARY_FIELDS = {"project_type", "description", "technologies", "commit_sha", "created_at"}
+SUMMARY_FIELDS = {
+    "project_type",
+    "description",
+    "technologies",
+    "commit_sha",
+    "created_at",
+    "is_outdated",
+    "newer_analysis",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -89,6 +97,8 @@ def test_description_from_repository_to_project_detail(
         "technologies": FAKE_RESULTS["python"]["technologies"],
         "commit_sha": project["commit_sha"],
         "created_at": analysis["finished_at"],
+        "is_outdated": False,
+        "newer_analysis": None,
     }
 
 
@@ -132,20 +142,27 @@ def test_last_successful_result_is_shown(api: TestClient, db_session: Session, j
     assert summary["project_type"] == "react"
 
 
-def test_summary_stays_after_switching_branch(
+def test_summary_is_outdated_after_switching_branch(
     api: TestClient, runner: ManualRunner, jan: User
 ) -> None:
     project = create(api, jan)
     analyse(api, runner, project["id"], jan)
 
-    response = api.post(
-        f"/api/projects/{project['id']}/sync", json={"branch": "vyvoj"}, headers=auth(jan)
-    )
+    def switch(branch: str) -> dict[str, Any]:
+        url = f"/api/projects/{project['id']}/sync"
+        return api.post(url, json={"branch": branch}, headers=auth(jan)).json()["project"]
 
-    updated = response.json()["project"]
+    updated = switch("vyvoj")
     assert updated["commit_sha"] != project["commit_sha"]
-    # Podle commitu jde poznat, že popis vznikl ze starší verze.
+    # Popis zůstává, jen je označený jako starší.
     assert updated["ai_summary"]["commit_sha"] == project["commit_sha"]
+    assert updated["ai_summary"]["is_outdated"] is True
+    # Nová analýza se sama nespustí.
+    analyses = api.get(f"/api/projects/{project['id']}/analyses", headers=auth(jan)).json()
+    assert len(analyses) == 1
+
+    # Po návratu na původní větev konfigurace zase odpovídá kódu.
+    assert switch("main")["ai_summary"]["is_outdated"] is False
 
 
 def test_summary_of_draft_is_hidden_from_others(

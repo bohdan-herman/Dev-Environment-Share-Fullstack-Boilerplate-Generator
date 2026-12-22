@@ -370,3 +370,94 @@ describe('AiPanel – chyby', () => {
     expect(button(panel, 'Analyzovat')).toBeEnabled()
   })
 })
+
+describe('AiPanel – zastaralá konfigurace', () => {
+  const NEW_SHA = '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b'
+  const NOTICE = 'Konfigurace neodpovídá aktuálnímu kódu'
+  const OUTDATED = {
+    ...PROJECT,
+    commit_sha: NEW_SHA,
+    branch: 'dev',
+    ai_summary: { ...AI_SUMMARY, is_outdated: true },
+  }
+  const newer = (is_outdated: boolean) => ({
+    ...OUTDATED,
+    ai_summary: {
+      ...OUTDATED.ai_summary,
+      newer_analysis: {
+        commit_sha: is_outdated ? 'c'.repeat(40) : NEW_SHA,
+        created_at: '2026-12-22T09:00:00Z',
+        is_outdated,
+      },
+    },
+  })
+
+  it('u aktuální konfigurace nic nehlásí', async () => {
+    const { element } = await openPanel({ [DETAIL]: ok(ANALYSED), [LIST]: ok([DONE]) })
+
+    expect(element).not.toHaveTextContent(NOTICE)
+  })
+
+  it('porovná commity, ale novou analýzu sám nespustí', async () => {
+    const { panel, element, fetchMock } = await openPanel({
+      [DETAIL]: ok(OUTDATED),
+      [LIST]: ok([DONE]),
+    })
+    await polls(3)
+
+    expect(element).toHaveTextContent(NOTICE)
+    expect(element).toHaveTextContent(
+      'AI naposledy analyzovala commit 3f2a9c1, projekt je teď na commitu 9b8a7c6 ve větvi dev.',
+    )
+    expect(element).toHaveTextContent('Ručně upravenou konfiguraci sama nepřepíše.')
+    expect(button(panel, 'Analyzovat znovu')).toBeEnabled()
+    expect(calls(fetchMock, 'POST', `${DETAIL}/analyses`)).toBe(0)
+  })
+
+  it('objeví se hned po přepnutí větve a po analýze zmizí', async () => {
+    const { panel, element } = await openPanel({
+      [DETAIL]: [ok(ANALYSED), ok({ ...OUTDATED, ai_summary: AI_SUMMARY })],
+      [LIST]: ok([DONE]),
+      [`POST ${DETAIL}/sync`]: ok({ project: OUTDATED, changed: true }),
+      [START]: accepted(RUNNING),
+      [POLL]: ok(DONE),
+    })
+    expect(element).not.toHaveTextContent(NOTICE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktualizovat' }))
+    await waitFor(() => expect(element).toHaveTextContent(NOTICE))
+
+    fireEvent.click(button(panel, 'Analyzovat znovu'))
+    await panel.findByRole('progressbar')
+    expect(element).not.toHaveTextContent(NOTICE)
+    await polls()
+    expect(button(panel, 'Analyzovat znovu')).toBeEnabled()
+    expect(element).not.toHaveTextContent(NOTICE)
+  })
+
+  it('když novou analýzu nejde spustit, nevyzývá k ní', async () => {
+    const { element } = await openPanel({
+      [DETAIL]: ok(OUTDATED),
+      [LIST]: ok([DONE]),
+      [STATUS]: ok(makeAiStatus(5)),
+    })
+
+    expect(element).toHaveTextContent(NOTICE)
+    expect(element).not.toHaveTextContent('spusťte novou analýzu')
+    expect(element).toHaveTextContent('Limit analýz na tento měsíc je vyčerpaný.')
+  })
+
+  it('čekající výsledek pro aktuální kód další analýzu nenabízí', async () => {
+    const { panel, element } = await openPanel({ [DETAIL]: ok(newer(false)), [LIST]: ok([DONE]) })
+
+    expect(element).not.toHaveTextContent(NOTICE)
+    // Stav popisuje poslední analýzu, ne tu, ze které je upravená konfigurace.
+    expect(panel.getByRole('status')).toHaveTextContent('commit 9b8a7c6')
+  })
+
+  it('i čekající výsledek může být zastaralý', async () => {
+    const { element } = await openPanel({ [DETAIL]: ok(newer(true)), [LIST]: ok([DONE]) })
+
+    expect(element).toHaveTextContent('AI naposledy analyzovala commit ccccccc')
+  })
+})

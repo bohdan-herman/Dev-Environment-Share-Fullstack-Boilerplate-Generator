@@ -76,6 +76,9 @@ function AnalysisControls({
   const failed = latest?.status === 'failed'
   const busy = active || starting
 
+  // Novější výsledek pro aktuální kód už čeká na použití – další analýza není potřeba.
+  const outdated = summary?.newer_analysis?.is_outdated ?? summary?.is_outdated ?? false
+
   // Proč teď analýzu nejde spustit (null = jde).
   let blocked: string | null = null
   if (!available) blocked = 'AI analýza není na tomto serveru zapnutá.'
@@ -103,7 +106,7 @@ function AnalysisControls({
             <RemainingAnalyses quota={quota} />
             <Button
               size="sm"
-              variant={summary && !failed ? 'secondary' : 'primary'}
+              variant={summary && !failed && !outdated ? 'secondary' : 'primary'}
               loading={busy}
               disabled={blocked !== null}
               onClick={() => void start()}
@@ -131,6 +134,13 @@ function AnalysisControls({
         <Alert variant="error" title="Analýza se nepovedla">
           {latest.error?.message ?? 'Něco se pokazilo.'}
           {quota.remaining > 0 && ' Neúspěšná analýza se do limitu nepočítá.'}
+        </Alert>
+      )}
+      {summary && outdated && !busy && (
+        <Alert title="Konfigurace neodpovídá aktuálnímu kódu">
+          {versionChange(summary, project)}
+          {!blocked &&
+            ' Pro aktuální kód spusťte novou analýzu. Ručně upravenou konfiguraci sama nepřepíše.'}
         </Alert>
       )}
       {blocked && !busy && !error && <Alert>{blocked}</Alert>}
@@ -163,6 +173,17 @@ function limitMessage(quota: AnalysisQuota): string {
   return `${reason} Další půjde spustit od ${formatDate(quota.resets_at)}.`
 }
 
+/** Kterou verzi kódu AI viděla naposledy a na které je projekt teď. */
+function versionChange(summary: AiSummary, project: ProjectDetail): string {
+  const analysed = (summary.newer_analysis ?? summary).commit_sha
+  const current = project.commit_sha
+    ? `commitu ${shortSha(project.commit_sha)} ve větvi ${project.branch}`
+    : 'jiném commitu'
+  return analysed
+    ? `AI naposledy analyzovala commit ${shortSha(analysed)}, projekt je teď na ${current}.`
+    : `Projekt je teď na ${current}.`
+}
+
 function buttonLabel(state: { busy: boolean; failed: boolean; analysed: boolean }): string {
   if (state.busy) return 'Analyzuji…'
   if (state.failed) return 'Zkusit znovu'
@@ -184,17 +205,18 @@ function StateText({
     return 'AI prochází repozitář a připravuje konfiguraci. Stránku můžete zavřít, analýza poběží dál.'
   }
   if (summary) {
+    const result = summary.newer_analysis ?? summary
     return (
       <>
         {latest?.status === 'failed' ? 'Platí předchozí výsledek' : 'Analýza je hotová'}
         {' · '}
-        <time dateTime={summary.created_at} title={formatDateTime(summary.created_at)}>
-          {formatRelative(summary.created_at)}
+        <time dateTime={result.created_at} title={formatDateTime(result.created_at)}>
+          {formatRelative(result.created_at)}
         </time>
-        {summary.commit_sha && (
+        {result.commit_sha && (
           <>
             {' · commit '}
-            <code>{shortSha(summary.commit_sha)}</code>
+            <code>{shortSha(result.commit_sha)}</code>
           </>
         )}
       </>

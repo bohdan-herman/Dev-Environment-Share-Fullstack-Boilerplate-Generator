@@ -325,8 +325,11 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
   že konfigurace ke spuštění pro ně zatím není.
 - **Zadání pro Claude** má verzi, která se ukládá u každé analýzy. Obsah repozitáře je v něm
   označený jako nedůvěryhodná data; pokyny z repozitáře nemá model plnit, jen na ně upozornit.
-- **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu se konfigurace
-  označí jako zastaralá; nová analýza se sama nespustí.
+- **Verze kódu:** analýza si pamatuje commit, ze kterého vznikla. Po novém commitu nebo přepnutí
+  větve se konfigurace označí jako zastaralá (`ai_summary.is_outdated`); nová analýza se sama
+  nespustí. Když autor konfiguraci upravil, výsledek novější analýzy jen čeká
+  (`ai_summary.newer_analysis`, vidí ho jen autor) a použije se až po potvrzení přes
+  `POST …/config/restore`.
 - **Limit:** 5 analýz za měsíc na uživatele (`AI_MAX_ANALYSES_PER_MONTH`, měsíc podle UTC),
   neúspěšné se nepočítají. I neúspěšná analýza ale může stát tokeny, proto smí být všech pokusů
   nejvýše čtyřnásobek limitu. Po překročení vrací API `429 analysis_limit_reached`. Vyšší limit

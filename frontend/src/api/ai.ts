@@ -41,6 +41,14 @@ export interface AiSummary {
   technologies: string[]
   commit_sha: string | null
   created_at: string
+  /** Projekt je teď na jiném commitu (nový commit nebo přepnutá větev). */
+  is_outdated: boolean
+  /** Novější výsledek, který kvůli ručním úpravám neplatí. Vidí ho jen autor. */
+  newer_analysis: {
+    commit_sha: string | null
+    created_at: string
+    is_outdated: boolean
+  } | null
 }
 
 export interface AnalysisQuota {

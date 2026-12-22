@@ -52,6 +52,15 @@ class AnalysisDetail(AnalysisSummary):
     result: StoredResult | None
 
 
+class NewerAnalysis(BaseModel):
+    """Úspěšná analýza, jejíž výsledek neplatí, protože autor ručně upravil starší verzi."""
+
+    commit_sha: str | None
+    created_at: datetime
+    # I tahle analýza je pro jiný commit, než na kterém je projekt teď.
+    is_outdated: bool
+
+
 class AiSummary(BaseModel):
     """Popis projektu od AI s úpravami autora. Vidí ho každý, kdo smí vidět projekt."""
 
@@ -61,6 +70,10 @@ class AiSummary(BaseModel):
     # Commit, ze kterého popis vznikl (projekt mezitím mohl přejít na novější).
     commit_sha: str | None
     created_at: datetime
+    # Projekt je teď na jiném commitu (nový commit nebo přepnutá větev).
+    is_outdated: bool = False
+    # Vidí jen autor projektu.
+    newer_analysis: NewerAnalysis | None = None
 
     @classmethod
     def from_analysis(cls, analysis: Analysis, description: str | None = None) -> Self:

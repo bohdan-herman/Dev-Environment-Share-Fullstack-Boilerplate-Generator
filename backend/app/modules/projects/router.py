@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.ai.schemas import AiSummary
+from app.modules.ai.schemas import AiSummary, NewerAnalysis
 from app.modules.ai.service import get_last_result
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.github_account.dependencies import UserGitHub
@@ -24,6 +24,7 @@ from app.modules.projects.schemas import (
     ProjectSync,
     ProjectSyncResult,
 )
+from app.modules.users.models import User
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -34,15 +35,31 @@ GitHub = UserGitHub
 AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není přihlášen."}}
 
 
-def detail(db: Session, project: Project) -> ProjectDetail:
+def is_outdated(project: Project, commit_sha: str | None) -> bool:
+    """Patří výsledek analýzy k jinému commitu, než na kterém je projekt teď?"""
+    return project.commit_sha is not None and project.commit_sha != commit_sha
+
+
+def detail(db: Session, project: Project, user: User) -> ProjectDetail:
     """Detail projektu s popisem od AI; s připojeným GitHubem autora se kontroluje častěji."""
     result = ProjectDetail.from_project(project, fast_sync=has_github_token(db, project.owner_id))
     config = find_config(db, project.id)
+    last = get_last_result(db, project.id)
     # S ruční úpravou platí dál verze, kterou autor upravil, i když je nějaká analýza novější.
     if config and config.analysis:
-        result.ai_summary = AiSummary.from_analysis(config.analysis, config.description)
-    elif analysis := get_last_result(db, project.id):
-        result.ai_summary = AiSummary.from_analysis(analysis)
+        summary = AiSummary.from_analysis(config.analysis, config.description)
+        if last and last.id != config.analysis_id and user.id == project.owner_id:
+            summary.newer_analysis = NewerAnalysis(
+                commit_sha=last.commit_sha,
+                created_at=last.finished_at,
+                is_outdated=is_outdated(project, last.commit_sha),
+            )
+    elif last:
+        summary = AiSummary.from_analysis(last)
+    else:
+        return result
+    summary.is_outdated = is_outdated(project, summary.commit_sha)
+    result.ai_summary = summary
     return result
 
 
@@ -67,7 +84,7 @@ def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHu
     rozpracovaný (draft).
     """
     project = service.create_project(db, github, user, data.repo_url, data.branch)
-    return detail(db, project)
+    return detail(db, project, user)
 
 
 @router.get("/mine", responses=AUTH_RESPONSES)
@@ -88,7 +105,7 @@ def get_quota(user: CurrentUser, db: Db) -> ProjectQuotaOut:
 )
 def get_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectDetail:
     """Detail projektu – vlastního, nebo zveřejněného."""
-    return detail(db, service.get_visible_project(db, project_id, user))
+    return detail(db, service.get_visible_project(db, project_id, user), user)
 
 
 GITHUB_RESPONSES: dict[int | str, dict] = {
@@ -136,7 +153,7 @@ def sync_project(
     """
     branch = data.branch if data else None
     project, changed = service.sync_project(db, github, project_id, user, branch)
-    return ProjectSyncResult(project=detail(db, project), changed=changed)
+    return ProjectSyncResult(project=detail(db, project, user), changed=changed)
 
 
 @router.delete(

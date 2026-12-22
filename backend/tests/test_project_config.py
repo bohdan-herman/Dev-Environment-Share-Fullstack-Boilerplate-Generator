@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, delete, inspect, select, text
+from sqlalchemy import Engine, create_engine, delete, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -159,6 +159,120 @@ def test_new_analysis_keeps_manual_edits(config: Config, db_session: Session) ->
     assert second["status"] == "succeeded"
     assert config.get() == edited
     assert edited["analysis_id"] == first["id"]
+
+
+def set_commit(db: Session, sha: str | None) -> None:
+    db.scalars(select(Project)).one().commit_sha = sha
+    db.commit()
+
+
+def make_older(db: Session) -> None:
+    """Celý test běží v jedné transakci, analýzy by jinak měly stejný čas vzniku."""
+    db.execute(update(Analysis).values(created_at=Analysis.created_at - timedelta(hours=1)))
+    db.commit()
+
+
+def summary(config: Config, user: User | None = None) -> dict[str, Any]:
+    response = config.api.get(config.project_url, headers=auth(user or config.user))
+    return response.json()["ai_summary"]
+
+
+def test_config_is_outdated_until_new_analysis(config: Config, db_session: Session) -> None:
+    config.analyse()
+    assert summary(config)["is_outdated"] is False
+
+    set_commit(db_session, "b" * 40)
+    assert summary(config)["is_outdated"] is True
+
+    make_older(db_session)
+    config.analyse()
+    assert summary(config)["is_outdated"] is False
+    assert summary(config)["newer_analysis"] is None
+
+
+def test_unknown_commit_is_not_outdated(config: Config, db_session: Session) -> None:
+    config.analyse()
+    set_commit(db_session, None)
+
+    assert summary(config)["is_outdated"] is False
+
+
+def test_result_without_known_commit_is_outdated(config: Config, db_session: Session) -> None:
+    set_commit(db_session, None)
+    config.analyse()
+    set_commit(db_session, "b" * 40)
+
+    assert summary(config)["is_outdated"] is True
+
+
+def test_newer_analysis_waits_for_confirmation(config: Config, db_session: Session) -> None:
+    config.analyse()
+    make_older(db_session)
+    config.put(description="Můj popis.")
+    set_commit(db_session, "b" * 40)
+    second = config.analyse()
+
+    waiting = summary(config)
+    # Platí dál ruční úprava staré verze, nový výsledek jen čeká.
+    assert waiting["description"] == "Můj popis."
+    assert waiting["commit_sha"] == "a" * 40
+    assert waiting["is_outdated"] is True
+    assert waiting["newer_analysis"] == {
+        "commit_sha": "b" * 40,
+        "created_at": second["finished_at"],
+        "is_outdated": False,
+    }
+
+    set_commit(db_session, "c" * 40)
+    assert summary(config)["newer_analysis"]["is_outdated"] is True
+
+    set_commit(db_session, "b" * 40)
+    config.restore()
+    used = summary(config)
+    assert used["commit_sha"] == "b" * 40
+    assert used["is_outdated"] is False
+    assert used["newer_analysis"] is None
+
+
+def test_newer_analysis_is_offered_after_reverting_edit_by_hand(
+    config: Config, db_session: Session
+) -> None:
+    config.analyse()
+    original = config.get()["description"]
+    make_older(db_session)
+    config.put(description="Můj popis.")
+    config.analyse()
+
+    assert config.put(description=original).json()["is_edited"] is False
+    # Platí text staré analýzy, novější výsledek se nesmí ztratit z dohledu.
+    assert summary(config)["newer_analysis"] is not None
+
+
+def test_failed_analysis_is_not_newer_result(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config.analyse()
+    config.put(description="Můj popis.")
+    monkeypatch.setattr("app.modules.ai.service.build_config", lambda *_: 1 / 0)
+    assert config.analyse()["status"] == "failed"
+
+    assert summary(config)["newer_analysis"] is None
+
+
+def test_newer_analysis_is_visible_only_to_author(
+    config: Config, db_session: Session, eva: User, project: Project
+) -> None:
+    config.analyse()
+    make_older(db_session)
+    config.put(description="Můj popis.")
+    config.analyse()
+    project.status = "published"
+    set_commit(db_session, "b" * 40)
+
+    assert summary(config)["newer_analysis"] is not None
+    foreign = summary(config, eva)
+    assert foreign["newer_analysis"] is None
+    assert foreign["is_outdated"] is True
 
 
 # --- ruční úprava -----------------------------------------------------------------------

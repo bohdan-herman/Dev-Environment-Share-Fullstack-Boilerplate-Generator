@@ -461,9 +461,10 @@ describe('návrat k verzi od AI', () => {
     const dialog = within(screen.getByRole('alertdialog', { name: 'Vrátit verzi od AI?' }))
     await user.click(dialog.getByRole('button', { name: 'Vrátit verzi od AI' }))
 
-    expect(await screen.findByText('Platí zase verze od AI.')).toBeInTheDocument()
+    expect(await screen.findByText('Platí poslední verze od AI.')).toBeInTheDocument()
     expect(section.getByText(/Knihovna pro příkazovou řádku/)).toBeInTheDocument()
     expect(section.queryByText('Upraveno ručně')).not.toBeInTheDocument()
+    expect(section.getByRole('button', { name: 'Upravit' })).toHaveFocus()
     expect(requests(fetchMock, 'GET', DETAIL)).toHaveLength(2)
   })
 
@@ -480,5 +481,70 @@ describe('návrat k verzi od AI', () => {
 
     expect(await section.findByRole('alert')).toHaveTextContent('Chyba serveru.')
     expect(section.getByText('Můj popis.')).toBeInTheDocument()
+  })
+})
+
+describe('zastaralá konfigurace', () => {
+  const NEWER = {
+    commit_sha: '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b',
+    created_at: '2026-12-22T09:00:00Z',
+    is_outdated: false,
+  }
+  const withSummary = (changes: object, project: object = {}) =>
+    ok({ ...PROJECT, ...project, ai_summary: { ...AI_SUMMARY, ...changes } })
+
+  it('štítek ukáže jen u konfigurace pro jinou verzi kódu', async () => {
+    const current = await openConfig()
+    expect(current.section.queryByText('Pro jinou verzi kódu')).not.toBeInTheDocument()
+    current.unmount()
+
+    // Vidí ho i ostatní u zveřejněného projektu.
+    const { section } = await openConfig({
+      [DETAIL]: withSummary(
+        { is_outdated: true },
+        { owner_id: '99999999-9999-9999-9999-999999999999' },
+      ),
+    })
+    expect(section.getByText('Pro jinou verzi kódu')).toBeInTheDocument()
+  })
+
+  it('novější verze od AI přepíše ruční úpravy až po potvrzení', async () => {
+    const { section, user, fetchMock } = await openConfig({
+      [DETAIL]: [
+        withSummary({ is_outdated: true, newer_analysis: NEWER }),
+        withSummary({ commit_sha: NEWER.commit_sha, created_at: NEWER.created_at }),
+      ],
+      [CONFIG_URL]: [ok(EDITED), ok(CONFIG)],
+      [`POST ${CONFIG_URL}/restore`]: ok(CONFIG),
+    })
+    expect(section.getByText('Je k dispozici novější verze od AI')).toBeInTheDocument()
+    expect(section.getByText('9b8a7c6')).toBeInTheDocument()
+    expect(section.getByText('Můj popis.')).toBeInTheDocument()
+    // Obě tlačítka by dělala totéž.
+    expect(section.queryByRole('button', { name: 'Vrátit verzi od AI' })).not.toBeInTheDocument()
+
+    await user.click(section.getByRole('button', { name: 'Použít novější verzi' }))
+    const dialog = within(screen.getByRole('alertdialog', { name: 'Použít novější verzi od AI?' }))
+    await user.click(dialog.getByRole('button', { name: 'Zrušit' }))
+    expect(requests(fetchMock, 'POST', `${CONFIG_URL}/restore`)).toHaveLength(0)
+    expect(section.getByText('Můj popis.')).toBeInTheDocument()
+
+    await user.click(section.getByRole('button', { name: 'Použít novější verzi' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Použít novější verzi' }),
+    )
+
+    expect(await section.findByText(/Knihovna pro příkazovou řádku/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(section.queryByText('Je k dispozici novější verze od AI')).not.toBeInTheDocument(),
+    )
+    expect(section.queryByText('Pro jinou verzi kódu')).not.toBeInTheDocument()
+    expect(requests(fetchMock, 'POST', `${CONFIG_URL}/restore`)).toHaveLength(1)
+  })
+
+  it('při úpravách se novější verze nenabízí', async () => {
+    const { section } = await openEditor({ [DETAIL]: withSummary({ newer_analysis: NEWER }) })
+
+    expect(section.queryByRole('button', { name: 'Použít novější verzi' })).not.toBeInTheDocument()
   })
 })

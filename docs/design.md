@@ -280,6 +280,7 @@ Panel **AI analýza** vidí jen autor projektu. Jeho stavy:
 | projekt bez analýzy | k čemu analýza slouží, tlačítko **Analyzovat** a zbývající počet analýz |
 | čeká / běží | lišta průběhu, zablokované tlačítko; stav se obnovuje každé 2 s, i po novém otevření stránky |
 | hotovo | typ projektu, kdy a ze kterého commitu výsledek vznikl, **Analyzovat znovu** |
+| zastaralá konfigurace | po novém commitu nebo přepnutí větve: který commit AI viděla a na kterém je projekt teď, výzva k nové analýze (sama se nespustí) |
 | chyba | důvod a **Zkusit znovu**; předchozí výsledek zůstává v platnosti |
 | nejde spustit | vysvětlení: AI není na serveru zapnutá, prázdný repozitář, vyčerpaný limit (a od kdy půjde dál) |
 | výpadek spojení | upozornění po třech neúspěšných dotazech, stránka se ptá dál |
@@ -293,6 +294,9 @@ Sekce **Popis a konfigurace** se ukáže po první úspěšné analýze:
   s chybou a důvod je pod ním.
 - Rozepsaná úprava se neztratí výpadkem ani omylem: před zrušením, odchodem ze stránky
   a zavřením karty se aplikace zeptá. Změnu uloženou v jiné kartě úprava nepřepíše.
+- Štítek **Pro jinou verzi kódu** označuje konfiguraci, která neodpovídá aktuálnímu commitu.
+- Nová analýza ruční úpravy nepřepíše. Sekce její výsledek nabídne tlačítkem **Použít novější
+  verzi** a úpravy zahodí až po potvrzení.
 
 ### 7.7 Můj účet
 

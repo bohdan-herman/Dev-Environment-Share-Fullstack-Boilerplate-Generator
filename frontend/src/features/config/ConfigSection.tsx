@@ -71,12 +71,13 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
     return () => controller.abort()
   }, [projectId, canEdit, summary.created_at, editing, attempt])
 
-  // Po zavření editoru vrátit fokus na tlačítko, které ho otevřelo.
+  // Po zavření editoru i po návratu k verzi od AI zůstane fokus v sekci (tlačítko, které
+  // akci spustilo, už na stránce být nemusí).
   useEffect(() => {
-    if (editing || !returnFocus.current) return
+    if (editing || confirmRestore || !returnFocus.current) return
     returnFocus.current = false
     editButton.current?.focus()
-  }, [editing])
+  }, [editing, confirmRestore])
 
   const closeEditor = useCallback(() => {
     returnFocus.current = true
@@ -93,7 +94,8 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
     try {
       showConfig(await restoreConfig(projectId))
       onRestored()
-      showToast('Platí zase verze od AI.')
+      showToast('Platí poslední verze od AI.')
+      returnFocus.current = true
     } catch (caught) {
       setRestoreError(formErrorMessage(caught))
     } finally {
@@ -103,6 +105,7 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
   }
 
   const config = loaded?.config
+  const newer = canEdit ? summary.newer_analysis : null
   return (
     <Card as="section" aria-labelledby="konfigurace" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -112,12 +115,13 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
               Popis a konfigurace
             </h2>
             {config?.is_edited && <Badge variant="primary">Upraveno ručně</Badge>}
+            {summary.is_outdated && <Badge>Pro jinou verzi kódu</Badge>}
           </div>
           {config && <Origin config={config} />}
         </div>
         {config && canEdit && !editing && (
           <div className="flex flex-wrap gap-2">
-            {config.is_edited && (
+            {config.is_edited && !newer && (
               <Button variant="secondary" size="sm" onClick={() => setConfirmRestore(true)}>
                 Vrátit verzi od AI
               </Button>
@@ -129,6 +133,28 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
         )}
       </div>
 
+      {newer && config && !editing && (
+        <Alert title="Je k dispozici novější verze od AI">
+          <p>
+            Vznikla {formatRelative(newer.created_at)}
+            {newer.commit_sha && (
+              <>
+                {' pro commit '}
+                <code>{shortSha(newer.commit_sha)}</code>
+              </>
+            )}
+            . Dokud ji nepoužijete, platí vaše současná konfigurace.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2"
+            onClick={() => setConfirmRestore(true)}
+          >
+            Použít novější verzi
+          </Button>
+        </Alert>
+      )}
       {restoreError && <Alert variant="error">{restoreError}</Alert>}
       {!loaded && error === null && (
         <div role="status" className="flex flex-col gap-2">
@@ -175,8 +201,8 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
 
       <ConfirmDialog
         open={confirmRestore}
-        title="Vrátit verzi od AI?"
-        confirmLabel="Vrátit verzi od AI"
+        title={newer ? 'Použít novější verzi od AI?' : 'Vrátit verzi od AI?'}
+        confirmLabel={newer ? 'Použít novější verzi' : 'Vrátit verzi od AI'}
         danger
         busy={restoring}
         onConfirm={() => void restore()}
