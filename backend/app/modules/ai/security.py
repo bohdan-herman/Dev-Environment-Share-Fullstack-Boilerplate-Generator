@@ -280,8 +280,7 @@ def build_folders(files: Iterable[dict[str, str]]) -> frozenset[str]:
             for service in _load_yaml(item["content"])["services"].values():
                 build = service.get("build")
                 if build:
-                    folder = posixpath.normpath(build["context"])
-                    folders.add(folder.removeprefix(f"{REPO_DIR}/"))
+                    folders.add(posixpath.relpath(build["context"], REPO_DIR))
     return frozenset(folders)
 
 

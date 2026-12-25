@@ -349,13 +349,24 @@ flowchart LR
     Z --> S[start.sh / start.ps1<br/>na počítači uživatele]
     S --> K{Docker a Git<br/>připravené?}
     K -- ne --> H[Hláška, co doplnit]
-    K -- ano --> G[git clone<br/>v uloženém commitu]
+    K -- ano --> G[stažení repozitáře<br/>v uloženém commitu]
     G --> D[docker compose up]
     D --> A([Adresa běžící aplikace])
 ```
 
 `GET /api/projects/{id}/run-package` vrátí ZIP. Skript stáhne přesně ten commit, pro který
 konfigurace vznikla, takže pozdější změny v repozitáři spuštění nerozbijí.
+
+Skripty `start` a `stop` skládá modul `runner` ze šablon
+([`runner/templates`](../backend/app/modules/runner/templates)):
+
+- **Stažení:** repozitář se uloží do složky `repo` vedle skriptu. Další spuštění už nic
+  nestahuje. Novější balíček složku aktualizuje, vlastní úpravy v ní ale nepřepíše.
+- **Nastavení:** z `.env.example` vznikne `.env`, existující soubor zůstane beze změny.
+- **Bezpečnost:** adresa, commit a názvy složek jsou ve skriptu jen text v uvozovkách, který
+  shell nevykoná. Skript se nespustí, když je složka pro sestavení odkazem (symlink) jinam
+  do počítače. Git neposílá uložené přihlašovací údaje.
+- **Ukončení:** `stop` odstraní kontejnery, data databáze ponechá.
 
 ## 4. Struktura repozitáře
 
