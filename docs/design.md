@@ -253,6 +253,15 @@ Načítání: tři šedé zástupné karty (skeleton).
 │ ✦ AI analýza [Python]                       Zbývá analýz: 4 z 5 [Analyzovat znovu]│
 │   Analýza je hotová · před 5 minutami · commit ee53314                           │
 └──────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ▷ Spustit lokálně                                      ( macOS a Linux | Windows )│
+│   Projekt poběží v Dockeru na vašem počítači, z commitu ee53314.                 │
+│ (1) Připravte si Docker a Git           (2) Stáhněte a rozbalte balíček          │
+│                                             [Stáhnout balíček]                   │
+│ (3) Spusťte skript                      (4) Otevřete aplikaci                    │
+│     sh start.sh            [Kopírovat]      http://localhost:8000                │
+│                                             sh stop.sh             [Kopírovat]   │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ┌ Popis a konfigurace [Upraveno ručně]               [Vrátit verzi od AI] [Upravit]┐
 │ Knihovna pro příkazovou řádku…  ┌ docker-compose.yml │ Dockerfile │ .env.example┐│
 │ (Python) (Click) (Rich)         │ services:                         [Kopírovat] ││
@@ -284,6 +293,15 @@ Panel **AI analýza** vidí jen autor projektu. Jeho stavy:
 | chyba | důvod a **Zkusit znovu**; předchozí výsledek zůstává v platnosti |
 | nejde spustit | vysvětlení: AI není na serveru zapnutá, prázdný repozitář, vyčerpaný limit (a od kdy půjde dál) |
 | výpadek spojení | upozornění po třech neúspěšných dotazech, stránka se ptá dál |
+
+Panel **Spustit lokálně** se ukáže, když má projekt soubory ke spuštění:
+
+- Vidí ho každý, kdo vidí projekt. Systém se předvybere podle prohlížeče a mění příkazy v krocích.
+- Před prvním stažením se aplikace zeptá, protože uživatel bude spouštět cizí kód. Souhlas si
+  prohlížeč pamatuje pro každý projekt zvlášť, zrušení dialogu souhlas není.
+- Adresy aplikace počítá server z `docker-compose.yml`, po úpravě konfigurace se hned změní.
+  Projekt bez webové adresy má místo odkazu vysvětlení.
+- Chyba stažení se ukáže přímo pod tlačítkem a stažení jde zopakovat.
 
 Sekce **Popis a konfigurace** se ukáže po první úspěšné analýze:
 

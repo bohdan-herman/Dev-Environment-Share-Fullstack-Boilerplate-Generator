@@ -229,7 +229,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
       {project.ai_summary && (
         <Reveal delay={0.09}>
           <ConfigSection
-            projectId={project.id}
+            project={project}
             summary={project.ai_summary}
             canEdit={isOwner}
             onRestored={refresh}

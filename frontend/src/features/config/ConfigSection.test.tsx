@@ -31,6 +31,8 @@ const CONFIG: ProjectConfig = {
   analysis_id: ANALYSIS.id,
   commit_sha: '3f2a9c1e7b4d5a6f8e9d0c1b2a3f4e5d6c7b8a90',
   updated_at: '2026-12-20T10:00:30.123456Z',
+  can_run: true,
+  addresses: [{ service: 'api', url: 'http://localhost:8000' }],
 }
 const EDITED: ProjectConfig = {
   ...CONFIG,

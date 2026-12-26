@@ -7,6 +7,7 @@ import io
 import re
 import stat
 import zipfile
+from collections.abc import Sequence
 
 import yaml
 
@@ -28,9 +29,16 @@ class RunNotAvailableError(ConflictError):
     message = "Projekt ještě nemá konfiguraci ke spuštění. Nejdřív je potřeba AI analýza."
 
 
+def can_run(files: Sequence[object], commit_sha: str | None) -> bool:
+    """Bez souborů projekt spustit neumíme, bez commitu není co stáhnout."""
+    return bool(files and commit_sha)
+
+
 def app_ports(files: list[dict[str, str]]) -> list[AppPort]:
     """Porty sestavovaných částí projektu, ne databází a dalších hotových image."""
-    compose = next(item["content"] for item in files if item["path"] == COMPOSE_FILE)
+    compose = next((item["content"] for item in files if item["path"] == COMPOSE_FILE), None)
+    if compose is None:
+        return []
     return [
         AppPort(name, int(match.group(2) or match.group(3)), match.group(1))
         for name, service in yaml.safe_load(compose)["services"].items()
@@ -111,7 +119,7 @@ def build_package(project: Project, config: ProjectConfig | None) -> bytes:
     """
     if config is None:
         raise RunNotAvailableError()
-    if not config.files or not config.commit_sha:
+    if not can_run(config.files, config.commit_sha):
         raise RunNotAvailableError("Pro tento projekt nemáme konfiguraci ke spuštění.")
 
     repo = RepoRef(project.repo_owner, project.repo_name)

@@ -272,7 +272,7 @@ stateDiagram-v2
 | `GET /api/projects/{id}/analyses` | historie analýz projektu |
 | `GET /api/projects/{id}/analyses/{analysis_id}` | stav a výsledek jedné analýzy |
 | `GET /api/ai/status` | je AI dostupná a kolik analýz uživateli tento měsíc zbývá |
-| `GET /api/projects/{id}/config` | aktuální popis a soubory; vidí je každý, kdo smí vidět projekt |
+| `GET /api/projects/{id}/config` | aktuální popis a soubory, jestli jde projekt spustit (`can_run`) a na jakých adresách poběží (`addresses`); vidí je každý, kdo smí vidět projekt |
 | `PUT /api/projects/{id}/config` | ruční úprava autorem, projde bezpečnostní kontrolou |
 | `POST /api/projects/{id}/config/restore` | zahodí úpravy a vrátí verzi z poslední úspěšné analýzy |
 
@@ -422,7 +422,8 @@ docker-compose.yml     PostgreSQL pro vývoj
   ke spuštění; ruční úpravu server odmítne chybou `422 unsafe_config` se seznamem důvodů.
 - **Skripty** vkládají hodnoty z repozitáře (název, větev) vždy escapované.
 - **Zbytkové riziko:** kontrola omezuje kontejner, ne samotný cizí program. Uživatel proto před
-  stažením balíčku uvidí upozornění, že spouští cizí kód.
+  stažením balíčku uvidí upozornění, že spouští cizí kód,
+  a musí ho potvrdit.
 
 ## 6. Výběr technologií
 

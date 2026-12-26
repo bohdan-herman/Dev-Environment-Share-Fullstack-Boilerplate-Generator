@@ -136,3 +136,9 @@ export const ClockIcon = (props: SVGProps<SVGSVGElement>) => (
     <path d="M12 7v5l3 2" />
   </Icon>
 )
+
+export const PlayIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M7 5v14l11-7z" />
+  </Icon>
+)

@@ -4,9 +4,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+)
 
 from app.modules.ai.result import MAX_DESCRIPTION, remove_invisible
+from app.modules.runner.package import app_ports, can_run
 
 
 def _clean_description(value: str) -> str:
@@ -26,6 +34,13 @@ class ConfigFileData(BaseModel):
     content: Annotated[str, AfterValidator(_unix_lines)]
 
 
+class AppAddress(BaseModel):
+    """Adresa části projektu po spuštění na počítači uživatele."""
+
+    service: str
+    url: str
+
+
 class ConfigOut(BaseModel):
     """Aktuální popis a soubory ke spuštění projektu."""
 
@@ -37,6 +52,18 @@ class ConfigOut(BaseModel):
     analysis_id: uuid.UUID | None
     commit_sha: str | None
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def can_run(self) -> bool:
+        """Jde stáhnout balíček pro lokální spuštění?"""
+        return can_run(self.files, self.commit_sha)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def addresses(self) -> list[AppAddress]:
+        files = [item.model_dump() for item in self.files]
+        return [AppAddress(service=port.service, url=port.url) for port in app_ports(files)]
 
 
 class ConfigUpdate(BaseModel):

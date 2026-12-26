@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { getAnalysis, type AiSummary, type AnalysisResult } from '../../api/ai'
 import { getConfig, restoreConfig, type ProjectConfig } from '../../api/config'
+import type { ProjectDetail } from '../../api/projects'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -10,12 +11,13 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { formErrorMessage } from '../auth/validation'
 import { formatDateTime, formatRelative, shortSha } from '../projects/format'
+import { RunPanel } from '../run/RunPanel'
 import { useToast } from '../toast/useToast'
 import { ConfigEditor } from './ConfigEditor'
 import { ConfigView } from './ConfigView'
 
 interface ConfigSectionProps {
-  projectId: string
+  project: ProjectDetail
   /** Shrnutí poslední analýzy. Po nové analýze se konfigurace načte znovu. */
   summary: AiSummary
   /** Upravovat smí jen autor projektu. */
@@ -41,8 +43,11 @@ async function loadConfig(
   return { config, result: analysis?.result ?? null }
 }
 
-/** Popis projektu a soubory k jeho spuštění; autor je může upravit nebo vrátit verzi od AI. */
-export function ConfigSection({ projectId, summary, canEdit, onRestored }: ConfigSectionProps) {
+/**
+ * Spuštění projektu, jeho popis a soubory. Autor je může upravit nebo vrátit verzi od AI.
+ */
+export function ConfigSection({ project, summary, canEdit, onRestored }: ConfigSectionProps) {
+  const projectId = project.id
   const { showToast } = useToast()
   const [loaded, setLoaded] = useState<LoadedConfig | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -107,110 +112,118 @@ export function ConfigSection({ projectId, summary, canEdit, onRestored }: Confi
   const config = loaded?.config
   const newer = canEdit ? summary.newer_analysis : null
   return (
-    <Card as="section" aria-labelledby="konfigurace" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="konfigurace" className="font-semibold">
-              Popis a konfigurace
-            </h2>
-            {config?.is_edited && <Badge variant="primary">Upraveno ručně</Badge>}
-            {summary.is_outdated && <Badge>Pro jinou verzi kódu</Badge>}
+    <div className="flex flex-col gap-4">
+      {config?.can_run && <RunPanel project={project} config={config} />}
+      <Card as="section" aria-labelledby="konfigurace" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="konfigurace" className="font-semibold">
+                Popis a konfigurace
+              </h2>
+              {config?.is_edited && <Badge variant="primary">Upraveno ručně</Badge>}
+              {summary.is_outdated && <Badge>Pro jinou verzi kódu</Badge>}
+            </div>
+            {config && <Origin config={config} />}
           </div>
-          {config && <Origin config={config} />}
-        </div>
-        {config && canEdit && !editing && (
-          <div className="flex flex-wrap gap-2">
-            {config.is_edited && !newer && (
-              <Button variant="secondary" size="sm" onClick={() => setConfirmRestore(true)}>
-                Vrátit verzi od AI
+          {config && canEdit && !editing && (
+            <div className="flex flex-wrap gap-2">
+              {config.is_edited && !newer && (
+                <Button variant="secondary" size="sm" onClick={() => setConfirmRestore(true)}>
+                  Vrátit verzi od AI
+                </Button>
+              )}
+              <Button
+                ref={editButton}
+                variant="secondary"
+                size="sm"
+                onClick={() => setEditing(true)}
+              >
+                Upravit
               </Button>
-            )}
-            <Button ref={editButton} variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              Upravit
+            </div>
+          )}
+        </div>
+
+        {newer && config && !editing && (
+          <Alert title="Je k dispozici novější verze od AI">
+            <p>
+              Vznikla {formatRelative(newer.created_at)}
+              {newer.commit_sha && (
+                <>
+                  {' pro commit '}
+                  <code>{shortSha(newer.commit_sha)}</code>
+                </>
+              )}
+              . Dokud ji nepoužijete, platí vaše současná konfigurace.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              onClick={() => setConfirmRestore(true)}
+            >
+              Použít novější verzi
             </Button>
+          </Alert>
+        )}
+        {restoreError && <Alert variant="error">{restoreError}</Alert>}
+        {!loaded && error === null && (
+          <div role="status" className="flex flex-col gap-2">
+            <span className="sr-only">Načítání konfigurace…</span>
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-40" />
           </div>
         )}
-      </div>
+        {!loaded && error !== null && (
+          <>
+            <Alert variant="error">{formErrorMessage(error)}</Alert>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              onClick={() => {
+                setError(null)
+                setAttempt((value) => value + 1)
+              }}
+            >
+              Načíst znovu
+            </Button>
+          </>
+        )}
+        {loaded &&
+          (editing ? (
+            <ConfigEditor
+              projectId={projectId}
+              config={loaded.config}
+              onClose={closeEditor}
+              onSaved={(saved) => {
+                showConfig(saved)
+                closeEditor()
+                showToast('Konfigurace je uložená.')
+              }}
+            />
+          ) : (
+            <ConfigView
+              config={loaded.config}
+              technologies={summary.technologies}
+              result={loaded.result}
+            />
+          ))}
 
-      {newer && config && !editing && (
-        <Alert title="Je k dispozici novější verze od AI">
-          <p>
-            Vznikla {formatRelative(newer.created_at)}
-            {newer.commit_sha && (
-              <>
-                {' pro commit '}
-                <code>{shortSha(newer.commit_sha)}</code>
-              </>
-            )}
-            . Dokud ji nepoužijete, platí vaše současná konfigurace.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-2"
-            onClick={() => setConfirmRestore(true)}
-          >
-            Použít novější verzi
-          </Button>
-        </Alert>
-      )}
-      {restoreError && <Alert variant="error">{restoreError}</Alert>}
-      {!loaded && error === null && (
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">Načítání konfigurace…</span>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-40" />
-        </div>
-      )}
-      {!loaded && error !== null && (
-        <>
-          <Alert variant="error">{formErrorMessage(error)}</Alert>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="self-start"
-            onClick={() => {
-              setError(null)
-              setAttempt((value) => value + 1)
-            }}
-          >
-            Načíst znovu
-          </Button>
-        </>
-      )}
-      {loaded &&
-        (editing ? (
-          <ConfigEditor
-            projectId={projectId}
-            config={loaded.config}
-            onClose={closeEditor}
-            onSaved={(saved) => {
-              showConfig(saved)
-              closeEditor()
-              showToast('Konfigurace je uložená.')
-            }}
-          />
-        ) : (
-          <ConfigView
-            config={loaded.config}
-            technologies={summary.technologies}
-            result={loaded.result}
-          />
-        ))}
-
-      <ConfirmDialog
-        open={confirmRestore}
-        title={newer ? 'Použít novější verzi od AI?' : 'Vrátit verzi od AI?'}
-        confirmLabel={newer ? 'Použít novější verzi' : 'Vrátit verzi od AI'}
-        danger
-        busy={restoring}
-        onConfirm={() => void restore()}
-        onCancel={() => setConfirmRestore(false)}
-      >
-        Vaše úpravy popisu a souborů se trvale zahodí.
-      </ConfirmDialog>
-    </Card>
+        <ConfirmDialog
+          open={confirmRestore}
+          title={newer ? 'Použít novější verzi od AI?' : 'Vrátit verzi od AI?'}
+          confirmLabel={newer ? 'Použít novější verzi' : 'Vrátit verzi od AI'}
+          danger
+          busy={restoring}
+          onConfirm={() => void restore()}
+          onCancel={() => setConfirmRestore(false)}
+        >
+          Vaše úpravy popisu a souborů se trvale zahodí.
+        </ConfirmDialog>
+      </Card>
+    </div>
   )
 }
 

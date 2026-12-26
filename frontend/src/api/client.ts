@@ -132,8 +132,8 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshInProgress
 }
 
-/** Zavolá API a vrátí data z odpovědi. Při chybě vyhodí ApiError. */
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Požadavek s obnovením přihlášení. Při chybě vyhodí ApiError. */
+async function request(path: string, options: RequestOptions): Promise<Response> {
   let response = await send(path, options)
 
   if (response.status === 401 && options.auth !== false) {
@@ -145,6 +145,20 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   }
 
   if (!response.ok) throw await parseError(response)
+  return response
+}
+
+/** Zavolá API a vrátí data z odpovědi. Při chybě vyhodí ApiError. */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await request(path, options)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+/**
+ * Stáhne soubor z API. Obyčejný odkaz nestačí, protože požadavek potřebuje přihlášení
+ * v hlavičce.
+ */
+export async function apiDownload(path: string): Promise<Blob> {
+  return (await request(path, {})).blob()
 }

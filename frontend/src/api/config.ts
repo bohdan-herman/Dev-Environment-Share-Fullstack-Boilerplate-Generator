@@ -17,6 +17,10 @@ export interface ProjectConfig {
   analysis_id: string | null
   commit_sha: string | null
   updated_at: string
+  /** Jde stáhnout balíček pro lokální spuštění? */
+  can_run: boolean
+  /** Kde projekt po spuštění na počítači uživatele poběží. */
+  addresses: { service: string; url: string }[]
 }
 
 /** Problém nalezený bezpečnostní kontrolou (`details` chyby unsafe_config). */

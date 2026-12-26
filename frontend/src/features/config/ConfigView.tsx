@@ -5,8 +5,7 @@ import type { ConfigFile, ProjectConfig } from '../../api/config'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { copyText } from '../../lib/clipboard'
-import { useToast } from '../toast/useToast'
+import { useCopy } from '../toast/useCopy'
 import { FileTabs } from './FileTabs'
 
 const CONFIDENCE_LABELS: Record<AnalysisResult['confidence'], string> = {
@@ -93,15 +92,10 @@ function NoteList({ items }: { items: string[] }) {
 }
 
 function Files({ files }: { files: ConfigFile[] }) {
-  const { showToast } = useToast()
+  const copy = useCopy()
   const [selected, setSelected] = useState(files[0].path)
   // Po nové analýze už vybraný soubor nemusí existovat.
   const file = files.find((item) => item.path === selected) ?? files[0]
-
-  async function copy() {
-    if (await copyText(file.content)) showToast(`Soubor ${file.path} je zkopírovaný.`)
-    else showToast('Kopírování se nepovedlo. Označte text a zkopírujte ho ručně.', 'error')
-  }
 
   return (
     <FileTabs paths={files.map((item) => item.path)} active={file.path} onChange={setSelected}>
@@ -111,7 +105,7 @@ function Files({ files }: { files: ConfigFile[] }) {
           size="sm"
           className="absolute! top-2 right-2"
           aria-label={`Kopírovat ${file.path}`}
-          onClick={() => void copy()}
+          onClick={() => void copy(file.content, `Soubor ${file.path} je zkopírovaný.`)}
         >
           Kopírovat
         </Button>
