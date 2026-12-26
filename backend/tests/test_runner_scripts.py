@@ -2,15 +2,21 @@
 
 Skripty tu stahují skutečným Gitem z repozitáře na disku (nastavení `insteadOf` přesměruje
 github.com do dočasné složky). Příkaz `docker` je podvržený a jen zapíše, s čím se spustil.
+Kontroly před spuštěním a čekání na aplikaci testuje test_runner_environment.py.
 """
 
+import atexit
 import os
 import shutil
+import socket
 import subprocess
+import tempfile
 import threading
-from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from collections.abc import Iterable, Iterator
+from functools import cache
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from socketserver import TCPServer
 
 import pytest
 
@@ -19,12 +25,31 @@ from app.modules.ai.result import AnalysisResult
 from app.modules.ai.security import build_folders
 from app.modules.ai.templates import ConfigSource, OwnDockerfile, build_config
 from app.modules.projects.url_parser import RepoRef
-from app.modules.runner.scripts import build_scripts, quote_powershell
+from app.modules.runner.scripts import AppPort, build_scripts, quote_powershell
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 REPO = RepoRef("jan", "ukazka")
 UP = "compose -f docker-compose.yml up --build --detach --remove-orphans"
 DOWN = "compose -f docker-compose.yml down --remove-orphans"
+
+# Zapisuje jen up a down. Co hlásí ostatní příkazy, určují testy proměnnými prostředí.
+FAKE_DOCKER = """#!/bin/sh
+case "$*" in
+  "compose version"*) echo "${COMPOSE_VERSION-5.6.0}"; [ -n "${COMPOSE_VERSION-5.6.0}" ]; exit ;;
+  info) echo "${DOCKER_ERROR-}" >&2; [ -z "${DOCKER_ERROR-}" ]; exit ;;
+  *" ps --quiet") echo "${RUNNING-}"; exit ;;
+  *" ps --all "*)
+    echo pokus >> "$DOCKER_LOG.pokusy"
+    # Druhý pokus počká, až test spustí aplikaci.
+    if [ -n "${WAIT_FOR-}" ] && [ "$(grep -c . "$DOCKER_LOG.pokusy")" -ge 2 ]; then
+      while [ ! -e "$WAIT_FOR" ]; do /bin/sleep 0.01; done
+    fi
+    echo "${EXITED-}"; exit ;;
+  *" logs "*) echo "chyba z aplikace"; exit ;;
+esac
+echo "$(pwd -P)|$*" >> "$DOCKER_LOG"
+exit "${DOCKER_EXIT:-0}"
+"""
 
 # Po vykonání kteréhokoli z nich by vznikl soubor "vlozeno".
 HOSTILE_NAMES = [
@@ -47,9 +72,27 @@ def command(shell: str, script: Path) -> list[str]:
     """Spuštění skriptu v daném shellu. PowerShell je v CI vždy, na počítači být nemusí."""
     if shutil.which(shell) is None and not os.environ.get("CI"):
         pytest.skip(f"{shell} není nainstalovaný")
+    program = shutil.which(shell) or shell
     if shell == "pwsh":
-        return [shell, "-NoProfile", "-NonInteractive", "-File", f"{script}.ps1"]
-    return [shell, f"{script}.sh"]
+        return [program, "-NoProfile", "-NonInteractive", "-File", f"{script}.ps1"]
+    return [program, f"{script}.sh"]
+
+
+@cache
+def shared_program(content: str) -> Path:
+    """Podvržený program společný pro všechny testy. Každý nový macOS při spuštění prověřuje."""
+    folder = tempfile.mkdtemp(prefix="devshare-test-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    program = Path(folder) / "program"
+    program.write_text(content)
+    program.chmod(0o755)
+    return program
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 def git(folder: Path, *args: str) -> str:
@@ -75,11 +118,9 @@ class Computer:
 
         programs = root / "bin"
         programs.mkdir()
-        docker = programs / "docker"
-        docker.write_text(
-            '#!/bin/sh\necho "$(pwd -P)|$*" >> "$DOCKER_LOG"\nexit "${DOCKER_EXIT:-0}"\n'
-        )
-        docker.chmod(0o755)
+        self.programs = programs
+        self.add_program("docker", FAKE_DOCKER)
+        self.add_program("sleep", "#!/bin/sh\n")
         self.env = {name: value for name, value in os.environ.items() if "GIT_" not in name} | {
             "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(root),
@@ -87,6 +128,9 @@ class Computer:
             "GIT_CONFIG_GLOBAL": str(self.git_config),
             "GIT_CONFIG_NOSYSTEM": "1",
         }
+
+    def add_program(self, name: str, content: str) -> None:
+        (self.programs / name).symlink_to(shared_program(content))
 
     def redirect_github(self, target: str, extra: str = "") -> None:
         # Git pro Windows má autocrlf běžně zapnuté.
@@ -108,9 +152,18 @@ class Computer:
         git(folder, "commit", "--quiet", "--allow-empty", "-m", "Test")
         return git(folder, "rev-parse", "HEAD")
 
-    def unpack(self, commit: str, folders: list[str] | None = None, repo: RepoRef = REPO) -> None:
-        for item in build_scripts(repo, commit, folders or ["."]):
-            (self.package / item.path).write_bytes(item.content.encode("utf-8"))
+    def unpack(
+        self,
+        commit: str,
+        folders: list[str] | None = None,
+        repo: RepoRef = REPO,
+        ports: Iterable[AppPort] = (),
+        required: Iterable[str] = (),
+    ) -> None:
+        for item in build_scripts(repo, commit, folders or ["."], ports, required):
+            # V PowerShellu je čekání vestavěné, podvrhnout ho jako program sleep nejde.
+            content = item.content.replace("Start-Sleep -Seconds 2", "Start-Sleep -Milliseconds 5")
+            (self.package / item.path).write_bytes(content.encode("utf-8"))
         (self.package / ".env.example").write_text("KLIC=ukazka\n")
 
     def run(self, script: str = "start", **env: str) -> subprocess.CompletedProcess[str]:
@@ -133,6 +186,12 @@ class Computer:
         assert all(line.startswith(f"{self.package.resolve()}|") for line in lines)
         return [line.rpartition("|")[2] for line in lines]
 
+    @property
+    def attempts(self) -> int:
+        """Kolikrát skript po spuštění zkoušel, jestli aplikace odpovídá."""
+        log = Path(f"{self.docker_log}.pokusy")
+        return len(log.read_text().splitlines()) if log.exists() else 0
+
     def assert_refused(self, result: subprocess.CompletedProcess[str], message: str) -> None:
         assert result.returncode == 1, result.stderr
         assert message in " ".join((result.stdout + result.stderr).split())
@@ -152,7 +211,14 @@ def computer(tmp_path: Path, request: pytest.FixtureRequest) -> Computer:
 def test_snapshot(name: str) -> None:
     """Po záměrné změně skriptů: smazat otisk a spustit s UPDATE_SNAPSHOTS=1."""
     scripts = {
-        item.path: item.content for item in build_scripts(REPO, "a" * 40, [".", "packages/web"])
+        item.path: item.content
+        for item in build_scripts(
+            REPO,
+            "a" * 40,
+            [".", "packages/web"],
+            [AppPort("api", 8000, "HOST_PORT_API"), AppPort("web", 3000, None)],
+            ["STRIPE_KEY", "OPENAI_API_KEY"],
+        )
     }
     current = scripts[name].removeprefix("\ufeff").replace("\r\n", "\n")
     snapshot = SNAPSHOTS / f"runner_{name}"
@@ -353,9 +419,9 @@ def login_server() -> Iterator[str]:
         def log_message(self, *_: object) -> None:
             pass
 
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with TCPServer(("127.0.0.1", 0), Handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        yield f"http://127.0.0.1:{server.server_port}"
+        yield f"http://127.0.0.1:{server.server_address[1]}"
         server.shutdown()
 
 

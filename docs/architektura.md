@@ -362,12 +362,18 @@ pro který konfigurace vznikla, takže pozdější změny v repozitáři spušt�
 Skripty `start` a `stop` skládá modul `runner` ze šablon
 ([`runner/templates`](../backend/app/modules/runner/templates)):
 
+- **Kontrola prostředí:** dřív než se cokoli stáhne, skript ověří Git, Docker (běží, Compose
+  alespoň 2.24) a volné porty. Co chybí, řekne česky a poradí, co s tím.
+- **Nevyplněné hodnoty:** proměnné s poznámkou DOPLŇTE skript při prvním spuštění vypíše
+  a zastaví se. Podruhé už jen upozorní, protože projekt je nemusí potřebovat.
 - **Stažení:** repozitář se uloží do složky `repo` vedle skriptu. Další spuštění už nic
   nestahuje. Novější balíček složku aktualizuje, vlastní úpravy v ní ale nepřepíše.
 - **Nastavení:** z `.env.example` vznikne `.env`, existující soubor zůstane beze změny.
 - **Bezpečnost:** adresa, commit a názvy složek jsou ve skriptu jen text v uvozovkách, který
   shell nevykoná. Skript se nespustí, když je složka pro sestavení odkazem (symlink) jinam
   do počítače. Git neposílá uložené přihlašovací údaje.
+- **Po startu:** skript počká na první odpověď HTTP a vypíše adresu. Když kontejner hned
+  skončí s chybou, ukáže konec jeho výpisu.
 - **Ukončení:** `stop` odstraní kontejnery, data databáze ponechá.
 
 ## 4. Struktura repozitáře

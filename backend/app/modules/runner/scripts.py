@@ -1,13 +1,14 @@
 """Skripty, které na počítači uživatele stáhnou projekt a spustí ho v Dockeru.
 
-Text skriptů je ve složce templates. Doplňuje se do nich jen adresa repozitáře, commit
-a složky, ze kterých se sestavuje – vždy jako text v uvozovkách, který shell nevykoná.
+Text skriptů je ve složce templates. Doplňuje se do nich jen adresa repozitáře, commit,
+složky pro sestavení, porty a názvy proměnných – vždy jako text v uvozovkách, který shell nevykoná.
 Název větve ve skriptu není, stahuje se přesný commit.
 """
 
 import re
 import shlex
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from app.modules.ai.security import ConfigFile
@@ -19,6 +20,20 @@ POWERSHELL_SCRIPTS = ("start.ps1", "stop.ps1")
 
 _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _PLACEHOLDER = re.compile(r"@@([A-Z]+)@@")
+
+
+@dataclass(frozen=True)
+class AppPort:
+    """Port, na kterém je část projektu dostupná na počítači uživatele."""
+
+    service: str
+    port: int
+    # Proměnná v .env, kterou jde port změnit.
+    variable: str | None
+
+    @property
+    def url(self) -> str:
+        return f"http://localhost:{self.port}"
 
 
 def quote_powershell(value: str) -> str:
@@ -42,14 +57,23 @@ def _render(
     )
 
 
-def build_scripts(repo: RepoRef, commit_sha: str, folders: Iterable[str]) -> list[ConfigFile]:
+def build_scripts(
+    repo: RepoRef,
+    commit_sha: str,
+    folders: Iterable[str],
+    ports: Iterable[AppPort] = (),
+    required: Iterable[str] = (),
+) -> list[ConfigFile]:
     """Složí start a stop pro macOS, Linux a Windows.
 
     `folders` jsou složky repozitáře, ze kterých se sestavuje (viz security.build_folders).
+    `required` jsou proměnné prostředí, které musí doplnit uživatel.
     """
     if not _COMMIT.fullmatch(commit_sha):
         raise ValueError("Neplatný commit.")
     values = {"ADRESA": [repo.url], "COMMIT": [commit_sha], "SLOZKY": _with_parents(folders)}
+    values["PORTY"] = [f"{item.port}:{item.variable or ''}:{item.service}" for item in ports]
+    values["DOPLNIT"] = list(required)
 
     scripts: list[ConfigFile] = []
     for name in SHELL_SCRIPTS:

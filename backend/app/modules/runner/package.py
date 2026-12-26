@@ -7,34 +7,20 @@ import io
 import re
 import stat
 import zipfile
-from dataclasses import dataclass
 
 import yaml
 
 from app.core.errors import ConflictError
-from app.modules.ai.security import COMPOSE_FILE, ConfigFile, build_folders
+from app.modules.ai.security import COMPOSE_FILE, ENV_EXAMPLE_FILE, ConfigFile, build_folders
 from app.modules.project_config.models import ProjectConfig
 from app.modules.projects.models import Project
 from app.modules.projects.url_parser import RepoRef
-from app.modules.runner.scripts import build_scripts
+from app.modules.runner.scripts import AppPort, build_scripts
 
 GUIDE_FILE = "NAVOD.txt"
 
-_PORT = re.compile(r"127\.0\.0\.1:(?:\$\{(\w+):-(\d+)\}|(\d+)):\d+(?:/tcp)?")
-
-
-@dataclass(frozen=True)
-class AppPort:
-    """Port, na kterém je část projektu dostupná na počítači uživatele."""
-
-    service: str
-    port: int
-    # Proměnná v .env, kterou jde port změnit.
-    variable: str | None
-
-    @property
-    def url(self) -> str:
-        return f"http://localhost:{self.port}"
+_EMPTY_VARIABLE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\s*(?:\"\"|'')?\s*")
+_PORT = re.compile(r"127\.0\.0\.1:(?:\$\{([A-Z0-9_]+):-(\d+)\}|(\d+)):\d+(?:/tcp)?")
 
 
 class RunNotAvailableError(ConflictError):
@@ -52,6 +38,22 @@ def app_ports(files: list[dict[str, str]]) -> list[AppPort]:
         for port in service.get("ports", [])
         if (match := _PORT.fullmatch(port))
     ]
+
+
+def required_variables(files: list[dict[str, str]]) -> list[str]:
+    """Prázdné proměnné s poznámkou DOPLŇTE (viz templates._env_example)."""
+    names: list[str] = []
+    note = ""
+    content = next((item["content"] for item in files if item["path"] == ENV_EXAMPLE_FILE), "")
+    for line in content.splitlines():
+        if line.lstrip().startswith("#"):
+            note += line
+            continue
+        match = _EMPTY_VARIABLE.fullmatch(line)
+        if match and "DOPLŇTE" in note:
+            names.append(match.group(1))
+        note = ""
+    return names
 
 
 def _guide(repo: RepoRef, commit_sha: str, files: list[dict[str, str]]) -> str:
@@ -117,7 +119,13 @@ def build_package(project: Project, config: ProjectConfig | None) -> bytes:
     files = [
         # Značka BOM a konce řádků: návod musí jít přečíst i v Poznámkovém bloku.
         ConfigFile(GUIDE_FILE, "\ufeff" + guide),
-        *build_scripts(repo, config.commit_sha, build_folders(config.files)),
+        *build_scripts(
+            repo,
+            config.commit_sha,
+            build_folders(config.files),
+            app_ports(config.files),
+            required_variables(config.files),
+        ),
         *(ConfigFile(item["path"], item["content"]) for item in config.files),
     ]
     buffer = io.BytesIO()

@@ -20,11 +20,12 @@ from app.modules.ai.result import AnalysisResult
 from app.modules.ai.templates import ConfigSource, build_config
 from app.modules.project_config.models import ProjectConfig
 from app.modules.projects.models import Project
-from app.modules.runner.package import AppPort, app_ports
+from app.modules.runner.package import app_ports, required_variables
+from app.modules.runner.scripts import AppPort
 from app.modules.users.models import User
 from tests.test_ai_api import add_project, error_code
 from tests.test_projects_api import auth, make_user
-from tests.test_runner_scripts import UP, Computer
+from tests.test_runner_scripts import UP, Computer, free_port
 
 ROOT = "devshare-jan-ukazka"
 COMMIT = "c" * 40
@@ -164,7 +165,8 @@ def test_downloaded_package_starts(
     subprocess.run(["unzip", "-q", "balik.zip"], cwd=tmp_path, check=True)
     computer.package = tmp_path / ROOT
 
-    result = computer.run()
+    # Port 8000 může být na počítači, kde test běží, obsazený.
+    result = computer.run(HOST_PORT_API=str(free_port()))
 
     assert result.returncode == 0, result.stderr
     assert (computer.package / "repo/requirements.txt").read_text() == "fastapi"
@@ -222,6 +224,38 @@ services:
 
     assert ports == [AppPort("web", 3001, "HOST_PORT_WEB"), AppPort("web", 9000, None)]
     assert ports[0].url == "http://localhost:3001"
+
+
+def test_required_variables() -> None:
+    env = """# Nastavení projektu pro místní spuštění.
+
+# DOPLŇTE: Klíč ke Stripe
+# (najdete ho v nastavení účtu)
+STRIPE_KEY=
+# DOPLŇTE: Klíč, který autor vyplnil
+HOTOVY=abc
+# Volitelné
+PREZDIVKA=
+
+# DOPLŇTE: S uvozovkami
+TOKEN=""
+BEZ_POZNAMKY=
+"""
+
+    assert required_variables([{"path": ".env.example", "content": env}]) == ["STRIPE_KEY", "TOKEN"]
+    assert required_variables([]) == []
+
+
+def test_script_checks_ports_and_variables(
+    api: TestClient, db_session: Session, project: Project, jan: User
+) -> None:
+    secret = {"name": "STRIPE_API_KEY", "example": "", "description": "Stripe", "is_secret": True}
+    add_config(db_session, project, files=config_files(environment=[secret]))
+
+    script = unzip(download(api, project, jan))["start.sh"]
+
+    assert "for polozka in 8000:HOST_PORT_API:api; do" in script
+    assert "for promenna in STRIPE_API_KEY; do" in script
 
 
 # --- přístup ------------------------------------------------------------------------------
