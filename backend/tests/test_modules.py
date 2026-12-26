@@ -21,6 +21,7 @@ def test_every_module_has_its_own_router() -> None:
         "/ai",
         "/projects/{project_id}/analyses",
         "/projects/{project_id}/config",
+        "/projects/{project_id}/run-package",
     }
 
 

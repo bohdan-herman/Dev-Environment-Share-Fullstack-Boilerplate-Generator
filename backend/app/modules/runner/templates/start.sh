@@ -62,4 +62,4 @@ fi
 docker compose -f docker-compose.yml up --build --detach --remove-orphans ||
   konec 'Projekt se nepodařilo spustit. Důvod je ve výpisu výše.'
 
-printf '\nProjekt běží. Výpis aplikace: docker compose logs --follow\nUkončení: ./stop.sh\n'
+printf '\nProjekt běží. Výpis aplikace: docker compose logs --follow\nUkončení: sh stop.sh\n'

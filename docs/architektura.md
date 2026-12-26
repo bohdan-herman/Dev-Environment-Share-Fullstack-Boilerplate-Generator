@@ -338,7 +338,7 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
 - **Testy a CI** používají falešnou AI (`AI_FAKE=true`, v produkci zakázaná), stejně jako
   falešný GitHub.
 
-### 3.8 Lokální spuštění projektu (návrh, výstup 2)
+### 3.8 Lokální spuštění projektu (výstup 2)
 
 Projekt se spouští v Dockeru **na počítači uživatele**. Server cizí kód nespouští ani neposílá,
 jen připraví balíček s konfigurací a skripty.
@@ -354,8 +354,10 @@ flowchart LR
     D --> A([Adresa běžící aplikace])
 ```
 
-`GET /api/projects/{id}/run-package` vrátí ZIP. Skript stáhne přesně ten commit, pro který
-konfigurace vznikla, takže pozdější změny v repozitáři spuštění nerozbijí.
+`GET /api/projects/{id}/run-package` vrátí ZIP s konfigurací, skripty a návodem `NAVOD.txt`.
+Stáhne ho každý, kdo smí vidět projekt. Bez konfigurace ke spuštění vrátí API
+`409 run_not_available`. Soubory projektu v balíčku nejsou: skript stáhne přesně ten commit,
+pro který konfigurace vznikla, takže pozdější změny v repozitáři spuštění nerozbijí.
 
 Skripty `start` a `stop` skládá modul `runner` ze šablon
 ([`runner/templates`](../backend/app/modules/runner/templates)):

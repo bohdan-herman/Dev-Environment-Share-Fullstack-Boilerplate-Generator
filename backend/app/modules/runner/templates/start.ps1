@@ -87,7 +87,7 @@ try {
 
     Write-Host ''
     Write-Host 'Projekt běží. Výpis aplikace: docker compose logs --follow'
-    Write-Host 'Ukončení: .\stop.ps1'
+    Write-Host 'Ukončení: powershell -ExecutionPolicy Bypass -File stop.ps1'
 } finally {
     Pop-Location
     Remove-Item -LiteralPath 'Env:GIT_TERMINAL_PROMPT' -ErrorAction SilentlyContinue
