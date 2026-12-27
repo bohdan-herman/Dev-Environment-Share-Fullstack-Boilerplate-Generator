@@ -126,6 +126,28 @@ def test_config_is_created_by_analysis(config: Config, project: Project) -> None
     assert current["is_edited"] is False
 
 
+def test_config_says_where_project_runs(config: Config, db_session: Session) -> None:
+    config.analyse()
+
+    assert config.get()["can_run"] is True
+    assert config.get()["addresses"] == [{"service": "api", "url": "http://localhost:8000"}]
+
+    changed = config.get()["files"][0]["content"].replace(":-8000}", ":-8123}")
+    saved = config.put_file("docker-compose.yml", changed).json()
+    assert saved["addresses"] == [{"service": "api", "url": "http://localhost:8123"}]
+
+    stored = db_session.scalars(select(ProjectConfig)).one()
+    stored.commit_sha = None
+    db_session.commit()
+    assert config.get()["can_run"] is False
+
+    stored.files = []
+    stored.commit_sha = "a" * 40
+    db_session.commit()
+    assert config.get()["can_run"] is False
+    assert config.get()["addresses"] == []
+
+
 def test_failed_analysis_does_not_change_config(
     config: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
