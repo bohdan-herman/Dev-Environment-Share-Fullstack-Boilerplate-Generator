@@ -32,7 +32,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra"
+# Testy označené docker opravdu spouštějí projekty, pouští se zvlášť: pytest -m docker
+addopts = "-ra --strict-markers -m 'not docker'"
+markers = ["docker: spustí ukázkové projekty v Dockeru (potřebuje Docker a internet)"]
 
 [tool.ruff]
 line-length = 100

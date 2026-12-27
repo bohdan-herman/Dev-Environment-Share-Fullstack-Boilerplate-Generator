@@ -376,6 +376,9 @@ Skripty `start` a `stop` skládá modul `runner` ze šablon
   skončí s chybou, ukáže konec jeho výpisu.
 - **Ukončení:** `stop` odstraní kontejnery, data databáze ponechá.
 
+Celou cestu ověřuje test `pytest -m docker`: tři ukázkové projekty (Node.js, Python s PostgreSQL,
+React) z balíčku opravdu sestaví, spustí, otevře a ukončí. V Dockeru po sobě nic nenechá.
+
 ## 4. Struktura repozitáře
 
 ```

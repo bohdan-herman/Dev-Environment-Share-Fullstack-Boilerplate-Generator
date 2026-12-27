@@ -125,6 +125,9 @@ Přihlášení přes GitHub a Google je popsané níže (lze vyzkoušet i bez kl
 # backend (běžící databáze z docker compose)
 cd backend && pytest
 
+# skutečné spuštění tří ukázkových projektů (běžící Docker a internet, několik minut)
+cd backend && pytest -m docker
+
 # frontend – jednotkové testy, lint, typy
 cd frontend && npm test && npm run lint && npm run typecheck
 
@@ -133,7 +136,8 @@ cd frontend && npx playwright install chromium && npm run test:e2e
 ```
 
 End-to-end testy používají vlastní databázi `devshare_e2e`, falešný GitHub a falešné
-poskytovatele přihlášení, takže nepotřebují internet ani klíče. Stejné kontroly spouští GitHub Actions při každém pushi.
+poskytovatele přihlášení, takže nepotřebují internet ani klíče. Stejné kontroly spouští
+GitHub Actions při každém pushi, jen skutečné spouštění v Dockeru se pouští ručně.
 
 ## Konfigurace
 
