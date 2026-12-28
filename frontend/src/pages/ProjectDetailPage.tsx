@@ -1,4 +1,4 @@
-import { useCallback, useState, type JSX, type ReactNode, type SVGProps } from 'react'
+import { useCallback, useRef, useState, type JSX, type ReactNode, type SVGProps } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
@@ -126,14 +126,28 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
 
   // Server projekt automaticky aktualizuje (s připojeným GitHubem každé 2 minuty) –
   // stránka si nová data jednou za minutu načte sama, nový commit se ukáže bez obnovení.
+  const [stale, setStale] = useState(false)
+  const lastRequest = useRef(0)
   const refresh = useCallback(() => {
+    const request = ++lastRequest.current
     getProject(project.id)
-      .then(setProject)
+      .then((fresh) => {
+        // Opožděná starší odpověď nesmí přepsat novější data.
+        if (request !== lastRequest.current) return
+        setProject(fresh)
+        setStale(false)
+      })
       .catch(() => {
         // Výpadek sítě nevadí – zkusí se to při dalším tiknutí.
       })
   }, [project.id])
-  usePolling(refresh, 60_000, project.next_sync_at !== null)
+  // Po analýze nebo obnovení konfigurace jsou data na stránce určitě stará. Dokud se
+  // nenačtou nová, zkouší se to častěji, i když se projekt automaticky neaktualizuje.
+  const reload = useCallback(() => {
+    setStale(true)
+    refresh()
+  }, [refresh])
+  usePolling(refresh, stale ? 5_000 : 60_000, stale || project.next_sync_at !== null)
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -222,7 +236,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
 
       {isOwner && (
         <Reveal delay={0.08}>
-          <AiPanel project={project} onAnalysed={refresh} />
+          <AiPanel project={project} onAnalysed={reload} />
         </Reveal>
       )}
 
@@ -232,7 +246,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
             project={project}
             summary={project.ai_summary}
             canEdit={isOwner}
-            onRestored={refresh}
+            onRestored={reload}
           />
         </Reveal>
       )}

@@ -75,7 +75,6 @@ def test_defaults(db_session: Session, project: Project) -> None:
 
     assert isinstance(analysis.id, uuid.UUID)
     assert analysis.status == "pending"
-    assert analysis.is_active is True
     assert (analysis.input_tokens, analysis.output_tokens) == (0, 0)
     assert analysis.created_at is not None
     assert analysis.commit_sha is None
@@ -94,7 +93,6 @@ def test_every_status_can_be_stored(db_session: Session, project: Project, statu
 
     analysis = db_session.scalars(select(Analysis)).one()
     assert analysis.status == status
-    assert analysis.is_active is (status in {"pending", "running"})
 
 
 def test_result_is_stored_as_json(db_session: Session, project: Project) -> None:

@@ -18,6 +18,7 @@ Dočasné chyby (limit, přetížení, výpadek spojení) zkouší opakovat už 
 """
 
 import logging
+import math
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -219,9 +220,9 @@ class _DeadlineStream(httpx2.SyncByteStream):
     nikdy nevypršel.
     """
 
-    def __init__(self, stream: httpx2.SyncByteStream, seconds: float) -> None:
+    def __init__(self, stream: httpx2.SyncByteStream, deadline: float) -> None:
         self._stream = stream
-        self._deadline = time.monotonic() + seconds
+        self._deadline = deadline
 
     def __iter__(self) -> Iterator[bytes]:
         for chunk in self._stream:
@@ -244,13 +245,18 @@ class ClaudeClient:
             raise AiNotConfiguredError()
         self._settings = settings
         timeout = httpx2.Timeout(settings.ai_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS)
+        # Do kdy musí být hotová celá analýza, i s opakovanými pokusy SDK.
+        self._deadline = math.inf
         options: dict[str, Any] = {"transport": transport} if transport else {}
         self._sdk = anthropic.Anthropic(
             api_key=settings.anthropic_api_key.get_secret_value(),
             timeout=timeout,
             http_client=anthropic.DefaultHttpxClient(
                 timeout=timeout,
-                event_hooks={"response": [self._limit_total_time]},
+                event_hooks={
+                    "request": [self._check_deadline],
+                    "response": [self._limit_total_time],
+                },
                 **options,
             ),
         )
@@ -266,13 +272,18 @@ class ClaudeClient:
     ) -> None:
         self._sdk.close()
 
+    def _check_deadline(self, _: httpx2.Request) -> None:
+        if time.monotonic() > self._deadline:
+            raise httpx2.ReadTimeout("Na další pokus už nezbývá čas.")
+
     def _limit_total_time(self, response: httpx2.Response) -> None:
         assert isinstance(response.stream, httpx2.SyncByteStream)
-        response.stream = _DeadlineStream(response.stream, self._settings.ai_timeout_seconds)
+        response.stream = _DeadlineStream(response.stream, self._deadline)
 
     def generate[T: BaseModel](self, *, system: str, prompt: str, schema: type[T]) -> AiResult[T]:
         """Pošle zadání a vrátí odpověď jako objekt podle schématu."""
         start = time.perf_counter()
+        self._deadline = time.monotonic() + self._settings.ai_timeout_seconds
         json_schema = anthropic.transform_schema(schema)
         try:
             # Streamování drží spojení živé i u dlouhé odpovědi.

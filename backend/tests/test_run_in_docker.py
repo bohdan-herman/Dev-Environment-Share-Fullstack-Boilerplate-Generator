@@ -91,7 +91,7 @@ class RunningProject:
         self.name = source.project_name
         result = AnalysisResult.model_validate(RESULTS[kind])
         files = build_config(result, source)
-        require_safe_config(files, {""})
+        require_safe_config(files, {""}, source.project_name)
         config = ProjectConfig(
             commit_sha=git(repo, "rev-parse", "HEAD"),
             files=[{"path": item.path, "content": item.content} for item in files],

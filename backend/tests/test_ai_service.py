@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.core.errors import AppError
+from app.core.errors import AppError, NotFoundError
 from app.main import create_app
 from app.modules.ai import service
 from app.modules.ai.client import AiNotConfiguredError
@@ -33,10 +33,13 @@ from app.modules.ai.service import (
     RepositoryEmptyError,
     create_analysis,
     fail_interrupted,
+    get_last_result,
     lock_key,
     recover_interrupted_analyses,
     run_analysis,
 )
+from app.modules.project_config import router as config_router
+from app.modules.project_config.models import ProjectConfig
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
@@ -404,6 +407,42 @@ def test_project_deleted_during_analysis(
     # Analýza proběhla a stála tokeny, do měsíčního limitu patří.
     analysis = load(sessions, analysis_id)
     assert (analysis.status, analysis.project_id) == ("succeeded", None)
+
+
+def test_project_deleted_while_analysis_is_created(
+    db: Session, sessions: SessionFactory, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def delete_project(*_: object) -> None:
+        with sessions() as other:
+            other.execute(delete(Project))
+            other.commit()
+
+    monkeypatch.setattr(service, "check_limit", delete_project)
+
+    with pytest.raises(NotFoundError) as caught:
+        create_analysis(db, project, project.owner_id)
+
+    assert caught.value.code == "project_not_found"
+
+
+def test_config_is_locked_during_restore(
+    db: Session, sessions: SessionFactory, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Analýza, která právě končí, počká – starší výsledek ji nesmí přepsat."""
+    run_analysis(create(db, project).id, sessions)
+    free = select(ProjectConfig.id).with_for_update(skip_locked=True)
+
+    def last_result(session: Session, project_id: uuid.UUID) -> Analysis | None:
+        with sessions() as other:
+            assert other.scalar(free) is None
+        return get_last_result(session, project_id)
+
+    monkeypatch.setattr(config_router, "get_last_result", last_result)
+
+    config_router.restore_config(project, db)
+
+    with sessions() as other:
+        assert other.scalar(free) is not None
 
 
 def test_account_deleted_during_analysis(

@@ -125,7 +125,6 @@ def test_single_app(files: dict[str, Any], others: list[str], expected: Detected
 
     assert detection.apps == [expected]
     assert detection.project_type == expected.kind
-    assert not detection.is_monorepo
 
 
 def test_frontend_and_backend_in_folders() -> None:
@@ -144,7 +143,6 @@ def test_frontend_and_backend_in_folders() -> None:
         ("backend", "python", 8001),
         ("frontend", "react", 5173),
     ]
-    assert detection.is_monorepo
     assert detection.databases == ["postgresql", "redis"]
     assert detection.dockerfiles == ["backend/Dockerfile"]
     assert detection.compose_files == ["docker-compose.yml"]

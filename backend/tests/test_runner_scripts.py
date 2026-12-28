@@ -293,6 +293,18 @@ def test_repository_name_is_never_executed(computer: Computer, name: str) -> Non
 # --- spuštění -----------------------------------------------------------------------------
 
 
+def test_line_ends_stay_as_in_repository(computer: Computer) -> None:
+    """Git pro Windows ukládá textové soubory s CRLF a skript by v kontejneru nešel spustit."""
+    files = {".gitattributes": "* text=auto\n", "entrypoint.sh": "#!/bin/sh\necho ok\n"}
+    computer.redirect_github(computer.github.as_uri(), extra="\teol = crlf\n")
+    computer.unpack(computer.commit(files))
+
+    result = computer.run()
+
+    assert result.returncode == 0, result.stderr
+    assert (computer.package / "repo/entrypoint.sh").read_bytes() == b"#!/bin/sh\necho ok\n"
+
+
 @pytest.mark.parametrize(("path", "folders"), [("", {"."}), ("web", {"."}), ("own", {".", "own"})])
 def test_start_accepts_generated_config(computer: Computer, path: str, folders: set[str]) -> None:
     """Složky z konfigurace, kterou složil server, skript v repozitáři opravdu najde."""

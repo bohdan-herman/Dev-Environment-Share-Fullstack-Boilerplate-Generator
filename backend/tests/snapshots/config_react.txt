@@ -1,5 +1,5 @@
 === docker-compose.yml ===
-name: devshare-jan-ukazka
+name: devshare-jan_ukazka
 services:
   web:
     build:

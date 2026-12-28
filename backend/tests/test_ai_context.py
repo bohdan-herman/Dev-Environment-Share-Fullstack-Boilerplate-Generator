@@ -72,7 +72,6 @@ def test_context_contains_metadata_structure_and_files() -> None:
     assert sent_files(context.prompt) == {"README.md": "# Ukázka", "requirements.txt": "fastapi\n"}
     assert context.omissions == []
     assert context.masked_secrets == 0
-    assert context.is_empty is False
     assert "Co ve vstupu chybí" not in context.prompt
 
 
@@ -86,7 +85,6 @@ def test_missing_metadata() -> None:
 def test_empty_repository() -> None:
     context = build_context(make_project())
 
-    assert context.is_empty is True
     assert "(žádné soubory)" in context.prompt
 
 

@@ -159,9 +159,31 @@ describe('obnovení přihlášení při 401', () => {
 })
 
 describe('refreshAccessToken', () => {
-  it('při výpadku sítě vrátí false', async () => {
-    mockFetch({ 'POST /api/auth/refresh': new TypeError('Failed to fetch') })
+  it.each([
+    ['výpadek sítě', new TypeError('Failed to fetch'), 0],
+    ['restart serveru', { status: 502 }, 502],
+  ])('%s není vypršené přihlášení', async (_, failure, status) => {
+    mockFetch({
+      '/api/data': apiError(401, 'invalid_token'),
+      'POST /api/auth/refresh': [failure, tokenResponse('novy-token')],
+    })
+    const onExpired = vi.fn()
+    setSessionExpiredHandler(onExpired)
 
-    await expect(refreshAccessToken()).resolves.toBe(false)
+    await expect(apiFetch('/api/data')).rejects.toMatchObject({ status })
+    expect(onExpired).not.toHaveBeenCalled()
+
+    // Další pokus o obnovení už projde.
+    await expect(refreshAccessToken()).resolves.toBe(true)
+  })
+
+  it('dvě karty neobnovují přihlášení najednou', async () => {
+    const request = vi.fn((_name: string, action: () => Promise<unknown>) => action())
+    vi.stubGlobal('navigator', { ...navigator, locks: { request } })
+    mockFetch({ 'POST /api/auth/refresh': tokenResponse() })
+
+    await expect(refreshAccessToken()).resolves.toBe(true)
+
+    expect(request).toHaveBeenCalledOnce()
   })
 })

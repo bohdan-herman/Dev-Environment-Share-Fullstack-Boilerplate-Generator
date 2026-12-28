@@ -25,6 +25,7 @@ from app.modules.ai.security import (
     ENV_FILE,
     REPO_DIR,
     ConfigFile,
+    docker_project_name,
     dockerfile_problems,
     is_docker_variable,
     parse_dockerfile,
@@ -98,8 +99,8 @@ class ConfigSource:
 
     @classmethod
     def from_project(cls, project: Project) -> "ConfigSource":
-        name = re.sub(r"[^a-z0-9]+", "-", f"{project.repo_owner}-{project.repo_name}".lower())
-        return cls(f"devshare-{name.strip('-')}", _own_dockerfiles(project))
+        name = docker_project_name(project.repo_owner, project.repo_name)
+        return cls(name, _own_dockerfiles(project))
 
 
 # --- Vlastní Dockerfile z repozitáře ------------------------------------------------------
@@ -167,7 +168,9 @@ def _usable_dockerfile(item: dict[str, Any], context: str) -> OwnDockerfile | No
         for name, arg in last_stage
         if name == "EXPOSE" and (match := re.match(r"(\d{1,5})(?:/tcp)?(?:\s|$)", arg))
     ]
-    port = next((port for port in ports if 1 <= port <= 65535), 80 if is_static else None)
+    # Bez EXPOSE platí výchozí port webového serveru.
+    static_port = 8080 if "nginx-unprivileged" in images[0] else 80
+    port = next((port for port in ports if 1 <= port <= 65535), static_port if is_static else None)
     return OwnDockerfile(item["path"], content, context, port, is_static)
 
 

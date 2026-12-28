@@ -87,10 +87,6 @@ class Analysis(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     @property
-    def is_active(self) -> bool:
-        return self.status in ACTIVE_STATUSES
-
-    @property
     def error(self) -> AnalysisFailure | None:
         """Důvod neúspěchu včetně zprávy pro uživatele."""
         return AnalysisFailure.from_code(self.error_code) if self.error_code else None

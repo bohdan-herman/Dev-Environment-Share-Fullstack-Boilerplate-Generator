@@ -117,10 +117,6 @@ class Detection:
     dockerfiles: list[str] = field(default_factory=list)
     compose_files: list[str] = field(default_factory=list)
 
-    @property
-    def is_monorepo(self) -> bool:
-        return len(self.apps) > 1
-
 
 # --- Čtení souborů ------------------------------------------------------------------------
 

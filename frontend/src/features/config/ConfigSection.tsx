@@ -79,10 +79,10 @@ export function ConfigSection({ project, summary, canEdit, onRestored }: ConfigS
   // Po zavření editoru i po návratu k verzi od AI zůstane fokus v sekci (tlačítko, které
   // akci spustilo, už na stránce být nemusí).
   useEffect(() => {
-    if (editing || confirmRestore || !returnFocus.current) return
+    if (editing || confirmRestore || !loaded || !returnFocus.current) return
     returnFocus.current = false
     editButton.current?.focus()
-  }, [editing, confirmRestore])
+  }, [editing, confirmRestore, loaded])
 
   const closeEditor = useCallback(() => {
     returnFocus.current = true
@@ -175,9 +175,12 @@ export function ConfigSection({ project, summary, canEdit, onRestored }: ConfigS
             <Skeleton className="h-40" />
           </div>
         )}
-        {!loaded && error !== null && (
+        {error !== null && !editing && (
           <>
-            <Alert variant="error">{formErrorMessage(error)}</Alert>
+            <Alert variant="error">
+              {loaded && 'Zobrazená konfigurace nemusí být aktuální. '}
+              {formErrorMessage(error)}
+            </Alert>
             <Button
               variant="secondary"
               size="sm"
@@ -197,6 +200,12 @@ export function ConfigSection({ project, summary, canEdit, onRestored }: ConfigS
               projectId={projectId}
               config={loaded.config}
               onClose={closeEditor}
+              onOutdated={() => {
+                // Stará verze se už nesmí ukázat ani otevřít k úpravám.
+                setLoaded(null)
+                setError(null)
+                closeEditor()
+              }}
               onSaved={(saved) => {
                 showConfig(saved)
                 closeEditor()

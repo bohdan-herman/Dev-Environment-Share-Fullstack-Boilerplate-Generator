@@ -53,8 +53,6 @@ class AiContext:
     omissions: list[Omission] = field(default_factory=list)
     # Počet zamaskovaných tajných hodnot.
     masked_secrets: int = 0
-    # Repozitář bez souborů – není co analyzovat.
-    is_empty: bool = False
 
 
 def _clean(text: str) -> str:
@@ -158,5 +156,4 @@ def build_context(project: Project) -> AiContext:
         prompt=prompt,
         omissions=omissions,
         masked_secrets=masked,
-        is_empty=not project.file_tree and not project.key_files,
     )

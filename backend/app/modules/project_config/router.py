@@ -58,6 +58,8 @@ def update_config(data: ConfigUpdate, project: OwnProject, db: Db) -> ConfigOut:
 @router.post("/restore", responses=WRITE_RESPONSES)
 def restore_config(project: OwnProject, db: Db) -> ConfigOut:
     """Zahodí ruční úpravy a vrátí verzi z poslední úspěšné analýzy."""
+    # Bez zámku by starší výsledek mohl přepsat analýzu, která právě skončila.
+    service.lock_config(db, project.id)
     analysis = get_last_result(db, project.id)
     if analysis is None or analysis.result is None:
         raise service.ConfigNotFoundError()

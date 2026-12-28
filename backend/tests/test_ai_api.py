@@ -7,6 +7,7 @@ i odpovědi během běhu. Vlákna a zámky testuje test_ai_service.py.
 import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -347,16 +348,43 @@ def test_missing_project_and_analysis(
 # --- kdy analýza nejde spustit ----------------------------------------------------------
 
 
+@contextmanager
+def computed_elsewhere(engine: Engine, analysis_id: uuid.UUID) -> Iterator[None]:
+    """Zámek drží proces, který analýzu počítá (jiné připojení k databázi)."""
+    with engine.connect() as worker:
+        worker.execute(select(func.pg_advisory_lock(lock_key(analysis_id))))
+        try:
+            yield
+        finally:
+            worker.execute(select(func.pg_advisory_unlock(lock_key(analysis_id))))
+
+
+@pytest.mark.parametrize("read", ["list", "detail"])
+def test_crashed_analysis_is_closed_when_page_asks(
+    api: TestClient, db_engine: Engine, jan: User, project: Project, read: str
+) -> None:
+    """Jinak by stránka čekala donekonečna a tlačítko pro novou analýzu by zůstalo zamčené."""
+    analysis_id = uuid.UUID(api.post(url(project), headers=auth(jan)).json()["id"])
+
+    def current() -> dict[str, Any]:
+        path = url(project) if read == "list" else url(project, analysis_id)
+        body = api.get(path, headers=auth(jan)).json()
+        return body[0] if read == "list" else body
+
+    with computed_elsewhere(db_engine, analysis_id):
+        assert current()["status"] == "pending"
+
+    assert current()["status"] == "failed"
+    assert current()["error"]["code"] == "analysis_interrupted"
+
+
 def test_second_analysis_at_once_is_rejected(
     api: TestClient, db_engine: Engine, jan: User, project: Project
 ) -> None:
     analysis_id = uuid.UUID(api.post(url(project), headers=auth(jan)).json()["id"])
 
-    # Zámek drží proces, který analýzu počítá (jiné připojení k databázi).
-    with db_engine.connect() as worker:
-        worker.execute(select(func.pg_advisory_lock(lock_key(analysis_id))))
+    with computed_elsewhere(db_engine, analysis_id):
         response = api.post(url(project), headers=auth(jan))
-        worker.execute(select(func.pg_advisory_unlock(lock_key(analysis_id))))
 
     assert (response.status_code, error_code(response)) == (409, "analysis_already_running")
 

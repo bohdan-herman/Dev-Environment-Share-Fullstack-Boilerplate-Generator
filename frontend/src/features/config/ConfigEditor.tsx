@@ -19,6 +19,8 @@ interface ConfigEditorProps {
   onSaved: (config: ProjectConfig) => void
   /** Zavřít editor bez uložení. */
   onClose: () => void
+  /** Konfigurace se mezitím změnila – zavřít editor a načíst novou. */
+  onOutdated: () => void
 }
 
 interface SaveError {
@@ -30,7 +32,13 @@ interface SaveError {
 }
 
 /** Úprava popisu a souborů. Server uloží jen konfiguraci, která projde bezpečnostní kontrolou. */
-export function ConfigEditor({ projectId, config, onSaved, onClose }: ConfigEditorProps) {
+export function ConfigEditor({
+  projectId,
+  config,
+  onSaved,
+  onClose,
+  onOutdated,
+}: ConfigEditorProps) {
   const id = useId()
   const [description, setDescription] = useState(config.description)
   const [files, setFiles] = useState(config.files)
@@ -134,7 +142,7 @@ export function ConfigEditor({ projectId, config, onSaved, onClose }: ConfigEdit
           <ProblemList problems={generalProblems} />
           {error.conflict && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={onClose}>
+              <Button variant="secondary" size="sm" onClick={onOutdated}>
                 Zahodit úpravy a načíst novou verzi
               </Button>
               <span>Text, který chcete zachovat, si nejdřív zkopírujte.</span>

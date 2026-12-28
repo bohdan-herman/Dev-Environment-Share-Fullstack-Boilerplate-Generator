@@ -123,6 +123,7 @@ if [ "$stazeno" != "$COMMIT" ]; then
   git init --quiet repo
   # Konce řádků zůstanou jako v repozitáři, jinak by v kontejneru nešly spustit skripty.
   v_repozitari config core.autocrlf false
+  v_repozitari config core.eol lf
   v_repozitari fetch --depth 1 --no-tags "$ADRESA" "$COMMIT" ||
     konec 'Projekt se nepodařilo stáhnout. Zkontrolujte připojení k internetu a zda repozitář na GitHubu stále existuje.'
   # Přerušené první stažení se přepíše. Vaše pozdější úpravy ve složce repo ne.

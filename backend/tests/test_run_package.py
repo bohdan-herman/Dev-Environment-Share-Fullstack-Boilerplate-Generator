@@ -58,7 +58,7 @@ def config_files(**changes: Any) -> list[dict[str, str]]:
     result = AnalysisResult.model_validate(FAKE_RESULTS["python"] | changes)
     return [
         {"path": item.path, "content": item.content}
-        for item in build_config(result, ConfigSource("devshare-jan-ukazka"))
+        for item in build_config(result, ConfigSource("devshare-jan_ukazka"))
     ]
 
 

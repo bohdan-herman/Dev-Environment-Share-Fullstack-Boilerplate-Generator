@@ -100,6 +100,18 @@ describe('ConfirmDialog', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('překreslení stránky pod dialogem fokus nepřesune', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'Otevřít' }))
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Smazat' })).toHaveFocus()
+
+    rerender(<Harness />)
+
+    expect(screen.getByRole('button', { name: 'Smazat' })).toHaveFocus()
+  })
+
   it('Tab zůstává uvnitř dialogu', async () => {
     render(<Harness />)
     await openDialog()

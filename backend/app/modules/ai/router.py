@@ -73,10 +73,13 @@ def start_analysis(project: OwnProject, db: Db, runner: Runner) -> AnalysisDetai
 @analyses_router.get("", responses=PROJECT_RESPONSES)
 def list_analyses(project: OwnProject, db: Db) -> list[AnalysisSummary]:
     """Poslední analýzy projektu bez výsledků, nejnovější první."""
+    service.fail_interrupted(db, project.id)
     return [AnalysisSummary.model_validate(item) for item in service.list_analyses(db, project.id)]
 
 
 @analyses_router.get("/{analysis_id}", responses=PROJECT_RESPONSES)
 def get_analysis(project: OwnProject, analysis_id: uuid.UUID, db: Db) -> AnalysisDetail:
     """Stav jedné analýzy, po dokončení i s výsledkem."""
+    # Spadlou analýzu by jinak stránka sledovala donekonečna.
+    service.fail_interrupted(db, project.id)
     return AnalysisDetail.model_validate(service.get_analysis(db, project.id, analysis_id))

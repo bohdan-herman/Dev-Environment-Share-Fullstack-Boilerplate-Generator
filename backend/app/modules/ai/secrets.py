@@ -39,7 +39,8 @@ _NAME = (
     r"(?:(?i:password|passwd|passphrase|secret)"
     # Kratší jen jako samostatná část názvu – jsonwebtoken je knihovna, ne token.
     r"|(?:(?<![A-Za-z])|(?<=[a-z])(?=[A-Z]))"
-    r"(?i:token|pwd|credentials?|(?:api|access|private|auth|signing|encryption)[_-]?key))"
+    r"(?i:token|pass|pwd|credentials?"
+    r"|(?:api|access|private|auth|signing|encryption|master|app|stripe|service[_-]?role)[_-]?key))"
     r"(?:[_-]?(?i:key|base|id|value|hash|salt|prod|dev|test|\d{1,3})(?![A-Za-z]))*"
 )
 # Co se nemaskuje, protože to není tajná hodnota a AI z toho pozná, co projekt potřebuje.

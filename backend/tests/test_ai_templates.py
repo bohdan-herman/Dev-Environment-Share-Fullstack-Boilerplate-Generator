@@ -77,7 +77,7 @@ def env(*variables: dict[str, Any], databases: tuple[str, ...] = ()) -> str:
 )
 def test_expected_files(name: str, result: dict[str, Any]) -> None:
     """Po záměrné změně šablon: smazat otisk a spustit s UPDATE_SNAPSHOTS=1."""
-    files = build_config(AnalysisResult.model_validate(result), ConfigSource("devshare-jan-ukazka"))
+    files = build_config(AnalysisResult.model_validate(result), ConfigSource("devshare-jan_ukazka"))
     current = "\n".join(f"=== {item.path} ===\n{item.content}" for item in files)
     snapshot = SNAPSHOTS / f"config_{name}.txt"
     if os.environ.get("UPDATE_SNAPSHOTS") and not snapshot.exists():
@@ -332,6 +332,20 @@ def test_static_server_is_used_only_alone() -> None:
 
     assert own_used(files, services=[FRONTEND])
     assert not own_used(files, services=[BACKEND, FRONTEND])
+
+
+@pytest.mark.parametrize(
+    ("dockerfile", "port"),
+    [
+        ("FROM nginx:1\n", 80),
+        ("FROM nginxinc/nginx-unprivileged:1\n", 8080),
+        ("FROM nginxinc/nginx-unprivileged:1\nEXPOSE 9000\n", 9000),
+    ],
+)
+def test_port_of_static_server(dockerfile: str, port: int) -> None:
+    [service] = compose(build({"Dockerfile": dockerfile}))["services"].values()
+
+    assert service["ports"][0].endswith(f":{port}")
 
 
 def test_two_services_in_one_folder_use_templates() -> None:

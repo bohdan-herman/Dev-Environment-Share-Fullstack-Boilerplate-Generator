@@ -155,7 +155,7 @@ describe('RunPanel', () => {
   })
 
   it('před prvním stažením upozorní na cizí kód', async () => {
-    const { clickDownload, dialog, downloads, user, fetchMock } = await openPanel()
+    const { clickDownload, dialog, downloads, user, fetchMock, panel } = await openPanel()
 
     await clickDownload()
     expect(dialog().getByText(/nikdo nekontroluje/)).toHaveTextContent('fastapi/typer')
@@ -171,6 +171,8 @@ describe('RunPanel', () => {
     const index = fetchMock.mock.calls.findIndex(([input]) => input.toString() === PACKAGE)
     expect(fetchCall(fetchMock, index).headers.Authorization).toBe('Bearer access-1')
     expect(await screen.findByText(/Balíček se stahuje/)).toBeInTheDocument()
+    // Uživatel s klávesnicí pokračuje tam, kde byl.
+    expect(panel.getByRole('button', { name: 'Stáhnout balíček' })).toHaveFocus()
   })
 
   it('podruhé se už neptá, u jiného projektu ano', async () => {

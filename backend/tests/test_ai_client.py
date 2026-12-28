@@ -320,6 +320,23 @@ def test_network_error(
     assert type(caught.value) is expected
 
 
+def test_repeated_attempts_share_one_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    calls = 0
+    monkeypatch.setattr(ai_client.time, "monotonic", lambda: now)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    def handler(_: httpx2.Request) -> httpx2.Response:
+        nonlocal now, calls
+        calls += 1
+        now += 61
+        raise httpx2.ReadTimeout("pomalé")
+
+    with pytest.raises(AiTimeoutError):
+        ask(handler, ai_timeout_seconds=60)
+    assert calls == 1
+
+
 def test_total_time_is_limited_even_when_server_sends_pings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

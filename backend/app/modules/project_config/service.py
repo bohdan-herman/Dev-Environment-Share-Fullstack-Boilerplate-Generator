@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
 from app.modules.ai.checks import repo_folders
-from app.modules.ai.security import ConfigFile, build_folders, require_safe_config
+from app.modules.ai.security import (
+    ConfigFile,
+    build_folders,
+    docker_project_name,
+    require_safe_config,
+)
 from app.modules.project_config.models import ProjectConfig
 from app.modules.project_config.schemas import ConfigUpdate
 from app.modules.projects.models import Project
@@ -35,6 +40,13 @@ def get_config(db: Session, project_id: uuid.UUID) -> ProjectConfig:
     if config is None:
         raise ConfigNotFoundError()
     return config
+
+
+def lock_config(db: Session, project_id: uuid.UUID) -> None:
+    """Do konce transakce konfiguraci nikdo jiný nezmění."""
+    db.execute(
+        select(ProjectConfig.id).where(ProjectConfig.project_id == project_id).with_for_update()
+    )
 
 
 def store_ai_version(
@@ -94,7 +106,11 @@ def update_config(db: Session, project: Project, data: ConfigUpdate) -> ProjectC
             # Struktura projektu je už z jiného commitu. Ověřené jsou jen složky, které
             # konfigurace používá od začátku.
             folders = build_folders([*config.files, *ai_version.get("files", [])])
-        require_safe_config([ConfigFile(item.path, item.content) for item in data.files], folders)
+        require_safe_config(
+            [ConfigFile(item.path, item.content) for item in data.files],
+            folders,
+            docker_project_name(project.repo_owner, project.repo_name),
+        )
 
     config.description = data.description
     config.files = [item.model_dump() for item in data.files]

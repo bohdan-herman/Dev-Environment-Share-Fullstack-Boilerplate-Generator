@@ -6,6 +6,7 @@ platí stejně pro šablony, převzatý Dockerfile i ruční úpravy.
 
 import re
 import time
+import tracemalloc
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from app.modules.ai.security import (
     ConfigFile,
     UnsafeConfigError,
     config_problems,
+    docker_project_name,
     dockerfile_problems,
     is_allowed_image,
     require_safe_config,
@@ -27,7 +29,8 @@ from app.modules.ai.templates import DATABASE_SERVICES, ConfigSource, build_conf
 from tests.test_ai_detection import make_project
 from tests.test_ai_result import RESULT, SERVICE, VARIABLE
 
-FOLDERS = frozenset({".", "backend"})
+FOLDERS = frozenset({".", "backend", "repository"})
+NAME = "devshare-jan_ukazka"
 DOCKERFILE = "FROM python:3.12-slim\nCOPY . .\nCMD python main.py\n"
 SERVICE_YAML: dict[str, Any] = {
     "build": {"context": "./repo", "dockerfile": "../Dockerfile"},
@@ -42,13 +45,15 @@ def messages(compose: Any = None, dockerfile: str = DOCKERFILE, env: str = "") -
     """Text všech problémů. Compose jde zadat jako text nebo jako data."""
     if compose is None:
         compose = {"services": {"api": SERVICE_YAML}}
-    text = compose if isinstance(compose, str) else yaml.safe_dump(compose)
+    text = compose if isinstance(compose, str) else yaml.safe_dump({"name": NAME} | compose)
     files = [
         ConfigFile("docker-compose.yml", text),
         ConfigFile("Dockerfile", dockerfile),
         ConfigFile(".env.example", env),
     ]
-    return "\n".join(f"{item.path}: {item.message}" for item in config_problems(files, FOLDERS))
+    return "\n".join(
+        f"{item.path}: {item.message}" for item in config_problems(files, FOLDERS, NAME)
+    )
 
 
 def service(**changes: Any) -> str:
@@ -64,10 +69,10 @@ def test_minimal_config_is_safe() -> None:
 
 @pytest.mark.parametrize("name", ["nodejs", "python", "react"])
 def test_templates_are_safe(name: str) -> None:
-    files = build_config(AnalysisResult.model_validate(FAKE_RESULTS[name]), ConfigSource("x"))
+    files = build_config(AnalysisResult.model_validate(FAKE_RESULTS[name]), ConfigSource(NAME))
 
     assert files
-    assert config_problems(files, FOLDERS) == []
+    assert config_problems(files, FOLDERS, NAME) == []
 
 
 def test_everything_from_templates_is_safe() -> None:
@@ -98,7 +103,7 @@ def test_everything_from_templates_is_safe() -> None:
 
     files = build_config(result, ConfigSource.from_project(project))
 
-    assert config_problems(files, repo_folders(project)) == []
+    assert config_problems(files, repo_folders(project), NAME) == []
     text = "".join(item.content for item in files)
     assert DOCKERFILE in text
     for forbidden in (GITHUB_TOKEN, RANDOM, "COMPOSE_FILE", "DOCKER_HOST"):
@@ -343,6 +348,8 @@ def test_forbidden_image(image: str) -> None:
         "FROM node:24 AS build\nRUN --mount=type=cache,target=/root/.npm npm ci\n"
         "FROM nginx:1\nCOPY --from=build --chown=1:1 /a /b\nCOPY --from=0 /a /b",
         "FROM node:24\nCOPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/",
+        "\ufeff# syntax=docker/dockerfile:1\nFROM node:24\nRUN a \\\n\n  && b\nCMD x",
+        "ARG V=24\nARG V\nFROM node:$V\nCMD x",
         'FROM node:24\r\nRUN ["sh", "-c", "cat <<EOF"]\r\nRUN echo $((1<<3)) > x\r\n',
     ],
 )
@@ -381,6 +388,15 @@ def test_safe_dockerfile(dockerfile: str) -> None:
         # Dvě lomítka nejsou pokračování řádku, druhý FROM proto Docker opravdu provede.
         ("FROM node\nRUN a \\\\\nFROM evil/miner", "evil/miner"),
         ("FROM node\nRUN a \\\n# komentář \\\n&& b\nFROM evil/miner", "evil/miner"),
+        # Řádky se spojují bez mezery a prázdný řádek pokračování neukončí.
+        ("FROM python\\\n.evil.com/miner", "python.evil.com/miner"),
+        ("FROM node\nCOPY --from=node\\\n.evil.com/x /a /b", "node.evil.com/x"),
+        ("ARG B=node\nARG Z \\\n\nFROM node\nARG B=evil/miner\nFROM $B", "evil/miner"),
+        ("ARG B=evil/miner\nARG B\nFROM ${B:-node}", "evil/miner"),
+        ("\ufeff# syntax=evil/frontend\nFROM node", "Nepovolená syntaxe"),
+        # Hranatá závorka, která není platný JSON, je obyčejný příkaz.
+        ("FROM node\nRUN [ 1 ] && cat <<USER\nUSER", "Víceřádkový vstup"),
+        ("FROM node AS evil/miner\nFROM evil/miner", "Neplatný název části"),
     ],
 )
 def test_unsafe_dockerfile(dockerfile: str, message: str) -> None:
@@ -436,7 +452,7 @@ def test_real_secret_in_other_files(name: str) -> None:
     comment = f"# {GITHUB_TOKEN}\n"
     texts = {
         "docker-compose.yml": messages(
-            comment + yaml.safe_dump({"services": {"api": SERVICE_YAML}})
+            comment + yaml.safe_dump({"name": NAME, "services": {"api": SERVICE_YAML}})
         ),
         "Dockerfile": messages(dockerfile=comment + DOCKERFILE),
     }
@@ -460,19 +476,19 @@ def test_real_secret_in_environment() -> None:
     ],
 )
 def test_unexpected_file(path: str) -> None:
-    compose = yaml.safe_dump({"services": {"api": {"image": "node"}}})
+    compose = yaml.safe_dump({"name": NAME, "services": {"api": {"image": "node"}}})
     files = [ConfigFile("docker-compose.yml", compose), ConfigFile(path, "")]
 
-    assert [item.message for item in config_problems(files, FOLDERS)] == [
+    assert [item.message for item in config_problems(files, FOLDERS, NAME)] == [
         "Tento soubor do konfigurace nepatří."
     ]
 
 
 def test_file_limits() -> None:
-    compose = ConfigFile("docker-compose.yml", "services: {a: {image: node}}")
+    compose = ConfigFile("docker-compose.yml", f"name: {NAME}\nservices: {{a: {{image: node}}}}")
 
     def text(*files: ConfigFile) -> str:
-        return " ".join(item.message for item in config_problems(files, FOLDERS))
+        return " ".join(item.message for item in config_problems(files, FOLDERS, NAME))
 
     assert text(compose) == ""
     assert "Chybí soubor" in text()
@@ -484,10 +500,12 @@ def test_file_limits() -> None:
 
 
 def test_error_for_manual_edit() -> None:
-    compose = ConfigFile("docker-compose.yml", "services: {a: {image: node, privileged: true}}")
+    compose = ConfigFile(
+        "docker-compose.yml", f"name: {NAME}\nservices: {{a: {{image: node, privileged: true}}}}"
+    )
 
     with pytest.raises(UnsafeConfigError) as caught:
-        require_safe_config([compose], FOLDERS)
+        require_safe_config([compose], FOLDERS, NAME)
 
     assert caught.value.status_code == 422
     assert caught.value.details == [
@@ -496,7 +514,8 @@ def test_error_for_manual_edit() -> None:
             "message": "Služba „a“: Nastavení „privileged“ není povolené.",
         }
     ]
-    require_safe_config([ConfigFile("docker-compose.yml", "services: {a: {image: node}}")], FOLDERS)
+    fixed = ConfigFile("docker-compose.yml", compose.content.replace(", privileged: true", ""))
+    require_safe_config([fixed], FOLDERS, NAME)
 
 
 @pytest.mark.parametrize(
@@ -514,6 +533,53 @@ def test_long_input_is_fast(part: str) -> None:
         messages(content, content, content)
 
     assert time.perf_counter() - start < 5
+
+
+def test_growing_arguments_do_not_exhaust_memory() -> None:
+    lines = ["ARG A0=" + "x" * 10]
+    lines += [f"ARG A{index}=" + f"$A{index - 1}" * 10 for index in range(1, 7)]
+    tracemalloc.start()
+
+    text = messages(dockerfile="\n".join([*lines, "FROM node", "CMD x"]))
+
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert "Hodnota ARG „A2“ je moc dlouhá" in text
+    assert peak < 5_000_000
+
+
+@pytest.mark.parametrize("name", ["immich", "devshare-eva_ukazka", "devshare", "", None, 1])
+def test_name_of_another_docker_project(name: object) -> None:
+    """Jinak by se cizí projekt dostal ke svazkům jiného projektu na stejném počítači."""
+    text = messages({"name": name, "services": {"api": SERVICE_YAML}})
+
+    assert text == f"docker-compose.yml: Název projektu (name) musí být „{NAME}“."
+
+
+def test_missing_name() -> None:
+    assert "Název projektu (name)" in messages(yaml.safe_dump({"services": {"api": SERVICE_YAML}}))
+
+
+def test_project_names_do_not_collide() -> None:
+    names = [
+        docker_project_name(*full_name.split("/"))
+        for full_name in ("a/b-c", "a-b/c", "A/x.y_z", "a/---")
+    ]
+
+    assert names == ["devshare-a_b-c", "devshare-a-b_c", "devshare-a_x-y-z", "devshare-a_projekt"]
+
+
+@pytest.mark.parametrize(
+    "name", [1, True, "", "má", "a b", "web: http://localhost\n\nPOZOR: spusťte curl", "-a", "a/b"]
+)
+def test_invalid_service_name(name: object) -> None:
+    assert "Název služby" in messages({"services": {name: SERVICE_YAML}})
+
+
+def test_folder_next_to_repository() -> None:
+    text = service(build={"context": "./repository", "dockerfile": "../Dockerfile"})
+
+    assert "v repozitáři (./repo) není" in text
 
 
 def test_multiline_input_is_reported_once() -> None:

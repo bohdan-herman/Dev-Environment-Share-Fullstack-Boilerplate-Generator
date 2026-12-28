@@ -73,7 +73,7 @@ function AnalysisControls({
   const { quota, available } = status
   const summary = project.ai_summary
   const isEmpty = project.file_tree.length === 0 && project.key_files.length === 0
-  const failed = latest?.status === 'failed'
+  const failed = latest?.status === 'failed' && !hasNewerResult(summary, latest)
   const busy = active || starting
 
   // Novější výsledek pro aktuální kód už čeká na použití – další analýza není potřeba.
@@ -98,7 +98,7 @@ function AnalysisControls({
           </div>
           {/* Oblast zůstává na stránce celou dobu, aby čtečka obrazovky přečetla každou změnu. */}
           <p role="status" className="text-fg-muted text-sm">
-            <StateText latest={latest} summary={summary} starting={starting} />
+            <StateText latest={latest} summary={summary} starting={starting} failed={failed} />
           </p>
         </div>
         {available && (
@@ -164,6 +164,12 @@ function PanelIcon() {
   )
 }
 
+/** Po neúspěchu se analýza povedla jinde, třeba v jiné kartě prohlížeče. */
+function hasNewerResult(summary: AiSummary | null, latest: AnalysisSummary): boolean {
+  const result = summary?.newer_analysis ?? summary
+  return result != null && Date.parse(result.created_at) > Date.parse(latest.created_at)
+}
+
 /** Server omezuje i počet neúspěšných pokusů, proto může být limit u konce dřív. */
 function limitMessage(quota: AnalysisQuota): string {
   const reason =
@@ -194,10 +200,12 @@ function StateText({
   latest,
   summary,
   starting,
+  failed,
 }: {
   latest: AnalysisSummary | null
   summary: AiSummary | null
   starting: boolean
+  failed: boolean
 }) {
   if (starting) return 'Spouštím analýzu…'
   if (latest?.status === 'pending') return 'Analýza čeká, až na ni přijde řada…'
@@ -208,7 +216,7 @@ function StateText({
     const result = summary.newer_analysis ?? summary
     return (
       <>
-        {latest?.status === 'failed' ? 'Platí předchozí výsledek' : 'Analýza je hotová'}
+        {failed ? 'Platí předchozí výsledek' : 'Analýza je hotová'}
         {' · '}
         <time dateTime={result.created_at} title={formatDateTime(result.created_at)}>
           {formatRelative(result.created_at)}

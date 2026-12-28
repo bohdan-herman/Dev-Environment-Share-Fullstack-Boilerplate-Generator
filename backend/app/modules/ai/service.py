@@ -37,6 +37,7 @@ from app.modules.ai.security import config_problems
 from app.modules.ai.templates import ConfigSource, build_config
 from app.modules.project_config.service import store_ai_version
 from app.modules.projects.models import Project
+from app.modules.projects.service import project_not_found
 from app.modules.users.models import User
 
 logger = logging.getLogger("app.ai")
@@ -218,6 +219,9 @@ def create_analysis(
         # Hlídá to databáze, takže neprojdou ani dva požadavky ve stejnou chvíli.
         if "uq_analyses_active_project" in str(exc.orig):
             raise AnalysisAlreadyRunningError() from exc
+        # Projekt mezitím někdo smazal.
+        if "fk_analyses_project_id_projects" in str(exc.orig):
+            raise project_not_found() from exc
         raise
     db.refresh(analysis)
     return analysis
@@ -333,7 +337,9 @@ def run_analysis(analysis_id: uuid.UUID, session_factory: SessionFactory) -> Non
             )
         output = check_result(answer.output, task.facts)
         files = build_config(output, task.config_source)
-        if files and (problems := config_problems(files, task.folders)):
+        if files and (
+            problems := config_problems(files, task.folders, task.config_source.project_name)
+        ):
             # Popis projektu platí dál, jen ho nejde spustit.
             logger.warning("Analýza %s: konfigurace neprošla kontrolou", analysis_id)
             files = []
@@ -368,7 +374,7 @@ def _fail(
         with session_factory() as db:
             _finish(db, analysis_id, error_code=error_code, usage=usage)
     except SQLAlchemyError:
-        # Databáze je nedostupná – analýzu uzavře fail_interrupted, až zase poběží.
+        # Databáze je nedostupná – analýzu uzavře fail_interrupted při dalším dotazu na její stav.
         logger.exception("Konec analýzy %s se nepodařilo uložit", analysis_id)
 
 
@@ -387,7 +393,7 @@ def fail_interrupted(db: Session, project_id: uuid.UUID | None = None) -> int:
         query = query.where(Analysis.project_id == project_id)
     count = 0
     for analysis_id in db.scalars(query).all():
-        # Zámek jde získat, jen když ho nedrží jiný proces. Uvolní se koncem transakce.
+        # Zámek jde získat, jen když analýzu nikdo nepočítá. Uvolní se koncem transakce.
         if db.scalar(select(func.pg_try_advisory_xact_lock(lock_key(analysis_id)))):
             _finish(db, analysis_id, error_code=ERROR_INTERRUPTED)
             logger.warning("Analýza %s byla přerušena restartem serveru", analysis_id)

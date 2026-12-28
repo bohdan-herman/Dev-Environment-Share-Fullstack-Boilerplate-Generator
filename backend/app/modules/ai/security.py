@@ -6,6 +6,7 @@ se odmítne, i když by nevadil. Cílem je, aby se kontejner nedostal k souborů
 a proměnným počítače, na kterém poběží. Co dělá samotný program v kontejneru, kontrola neřeší.
 """
 
+import json
 import posixpath
 import re
 from collections.abc import Collection, Iterable, Iterator, Sequence
@@ -25,6 +26,7 @@ ENV_EXAMPLE_FILE = ".env.example"
 MAX_FILES = 12
 MAX_FILE_LENGTH = 50_000
 MAX_YAML_DEPTH = 20
+MAX_ARG_LENGTH = 300
 
 ALLOWED_IMAGES = frozenset(
     {
@@ -84,6 +86,15 @@ class UnsafeConfigError(AppError):
     message = "Konfigurace neprošla bezpečnostní kontrolou."
 
 
+def docker_project_name(owner: str, repo: str) -> str:
+    """Jméno, pod kterým Docker drží kontejnery a svazky projektu.
+
+    Vlastník na GitHubu nemá v názvu podtržítko, takže se „a-b/c“ a „a/b-c“ nepomíchají.
+    """
+    owner, repo = (re.sub(r"[^a-z0-9]+", "-", part.lower()).strip("-") for part in (owner, repo))
+    return f"devshare-{owner}_{repo or 'projekt'}"
+
+
 def is_docker_variable(name: str) -> bool:
     return _DOCKER_VARIABLE.match(name) is not None
 
@@ -119,21 +130,29 @@ _COPY_FLAG = re.compile(
 )
 # Názvy voleb uvnitř --mount bere Docker bez ohledu na velikost písmen.
 _FROM_IMAGE = re.compile(r"[,-]from=([^,]+)", re.IGNORECASE)
+_STAGE_NAME = re.compile(r"[a-z][a-z0-9_.-]*")
 _GLOBAL_ARG = re.compile(r"\w+(?:=([\"']?)[\w./:@${}+-]*\1)?")
 
 
 def parse_dockerfile(content: str) -> list[tuple[str, str]]:
     """Instrukce a jejich argumenty, bez komentářů a s připojenými pokračovacími řádky.
 
-    Dělí řádky stejně jako Docker: dvě zpětná lomítka na konci řádku nepokračují.
+    Dělí řádky stejně jako Docker, jinak by kontrola četla jiný soubor než on: dvě zpětná
+    lomítka na konci řádku nepokračují, prázdný řádek pokračování neukončí a řádky se
+    spojují bez mezery.
     """
-    lines = [
-        line
-        for line in content.removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
-        if not line.lstrip().startswith("#")
-    ]
-    joined = re.sub(r"(?<!\\)\\[ \t]*\n", " ", "\n".join(lines))
-    instructions = [line.split(maxsplit=1) for line in joined.split("\n") if line.strip()]
+    joined: list[str] = []
+    continues = False
+    for line in content.removeprefix("\ufeff").replace("\r\n", "\n").split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        text = re.sub(r"(?<!\\)\\[ \t]*\Z", "", line)
+        if continues:
+            joined[-1] += text
+        else:
+            joined.append(text)
+        continues = text != line
+    instructions = [line.split(maxsplit=1) for line in joined if line.strip()]
     return [
         (parts[0].upper(), parts[1].strip() if len(parts) > 1 else "") for parts in instructions
     ]
@@ -144,6 +163,17 @@ def _flags(argument: str) -> tuple[list[str], list[str]]:
     words = argument.split()
     count = next((i for i, word in enumerate(words) if not word.startswith("--")), len(words))
     return words[:count], words[count:]
+
+
+def _is_json_list(argument: str, flags: list[str]) -> bool:
+    """Zápis ["program", "argument"]. Co není platný JSON, bere Docker jako obyčejný příkaz."""
+    for flag in flags:
+        argument = argument.removeprefix(flag).lstrip()
+    try:
+        value = json.loads(argument)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def _resolve(text: str, arguments: dict[str, str]) -> str:
@@ -158,9 +188,9 @@ def _resolve(text: str, arguments: dict[str, str]) -> str:
 
 def dockerfile_problems(content: str) -> list[str]:
     problems: list[str] = []
-    if content.lstrip("\ufeff \t\n").startswith("{"):
+    if content.lstrip("\ufeff \t\r\n").startswith("{"):
         return ["Soubor nemá tvar Dockerfile."]
-    for line in content.replace("\r\n", "\n").split("\n"):
+    for line in content.lstrip("\ufeff").replace("\r\n", "\n").split("\n"):
         if match := _DIRECTIVE.fullmatch(line):
             name, value = match.group(1).lower(), match.group(2).strip()
             if name == "escape" and value != "\\":
@@ -184,13 +214,25 @@ def dockerfile_problems(content: str) -> list[str]:
             for word in words:
                 if not _GLOBAL_ARG.fullmatch(word):
                     problems.append(f"Nepovolená hodnota ARG před FROM {_quote(word)}.")
-                key, _, value = word.partition("=")
-                arguments[key] = _resolve(value.strip("\"'"), arguments)
+                key, has_value, value = word.partition("=")
+                if not has_value:
+                    # ARG bez hodnoty tu dřívější nezruší.
+                    continue
+                value = _resolve(value.strip("\"'"), arguments)
+                if len(value) > MAX_ARG_LENGTH:
+                    # Hodnoty složené ze sebe navzájem by rostly, dokud nedojde paměť.
+                    problems.append(f"Hodnota ARG {_quote(key)} je moc dlouhá.")
+                    value = ""
+                arguments[key] = value
         elif name == "FROM":
             has_stage = True
             check_image(_resolve(words[0], arguments) if words else "")
             if len(words) == 3 and words[1].upper() == "AS":
-                stages.add(words[2].lower())
+                stage = words[2].lower()
+                if _STAGE_NAME.fullmatch(stage):
+                    stages.add(stage)
+                else:
+                    problems.append(f"Neplatný název části {_quote(words[2])} u instrukce FROM.")
         elif name in ("RUN", "COPY", "ADD"):
             allowed = _RUN_FLAG if name == "RUN" else _COPY_FLAG
             for flag in flags:
@@ -199,8 +241,8 @@ def dockerfile_problems(content: str) -> list[str]:
                 elif (source := _FROM_IMAGE.search(flag)) and not source.group(1).isdecimal():
                     check_image(source.group(1))
             # Text za << může obsahovat cokoli, řádky by se pak nedaly spolehlivě rozlišit.
-            is_json = bool(words) and words[0].startswith("[")
-            if not is_json and any(re.fullmatch(r"\d*<<-?[^<]+", word) for word in words):
+            has_heredoc = any(re.fullmatch(r"\d*<<-?[^<]+", word) for word in words)
+            if has_heredoc and not _is_json_list(argument, flags):
                 problems.append("Víceřádkový vstup (<<EOF) není v Dockerfile povolený.")
                 break
     if not has_stage:
@@ -217,6 +259,7 @@ _FREE_SERVICE_KEYS = frozenset(
 _PORT = re.compile(
     r"127\.0\.0\.1:(?:[0-9]{1,5}|\$\{HOST_PORT_[A-Z0-9_]+:-[0-9]{1,5}\}):[0-9]{1,5}(?:/tcp|/udp)?"
 )
+_SERVICE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 _VOLUME = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]*):(/[^:$]*)(?::(?:ro|rw))?")
 
 
@@ -265,8 +308,10 @@ def _build_problems(build: Any, dockerfiles: set[str], folders: Collection[str])
         return
     folder = posixpath.normpath(context)
     # Složka musí v repozitáři opravdu být. Na jejím místě by mohl být odkaz jinam do počítače.
-    is_real = folder == REPO_DIR or folder.removeprefix(f"{REPO_DIR}/") in folders
-    if ".." in context.split("/") or not folder.startswith(REPO_DIR) or not is_real:
+    is_real = folder == REPO_DIR or (
+        folder.startswith(f"{REPO_DIR}/") and folder.removeprefix(f"{REPO_DIR}/") in folders
+    )
+    if ".." in context.split("/") or not is_real:
         yield f"Složka {_quote(context)} v repozitáři (./{REPO_DIR}) není."
     elif dockerfile not in {"../" * (folder.count("/") + 1) + name for name in dockerfiles}:
         yield f"Dockerfile {_quote(dockerfile)} není mezi soubory konfigurace."
@@ -357,7 +402,7 @@ def _service_problems(
 
 
 def _compose_problems(
-    content: str, dockerfiles: set[str], folders: Collection[str]
+    content: str, dockerfiles: set[str], folders: Collection[str], project_name: str
 ) -> Iterator[str]:
     try:
         data = _load_yaml(content)
@@ -375,9 +420,10 @@ def _compose_problems(
         return
     for key in data.keys() - {"name", "services", "volumes"}:
         yield f"Sekce {_quote(key)} není povolená."
-    name = data.get("name", "projekt")
-    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
-        yield "Název projektu (name) smí obsahovat jen malá písmena, číslice, - a _."
+    if data.get("name") != project_name:
+        # Pod cizím jménem by se projekt dostal ke svazkům jiného projektu v tomto počítači
+        # a ukončení by smazalo jeho kontejnery.
+        yield f"Název projektu (name) musí být {_quote(project_name)}."
     volumes = data.get("volumes") or {}
     if not isinstance(volumes, dict) or any(volumes.values()):
         # Nastavením svazku jde připojit libovolná složka počítače.
@@ -386,6 +432,13 @@ def _compose_problems(
     if not data["services"]:
         yield "Chybí seznam služeb (services)."
     for service_name, service in data["services"].items():
+        # Jméno se píše i do návodu. YAML navíc čte „on“ nebo „1“ jako jiný typ než text.
+        if not isinstance(service_name, str) or not _SERVICE_NAME.fullmatch(service_name):
+            yield (
+                f"Název služby {_quote(service_name)} smí obsahovat jen písmena bez diakritiky, "
+                "číslice, tečku, - a _. Číslo nebo slovo jako on napište do uvozovek."
+            )
+            continue
         for message in _service_problems(service, dockerfiles, set(map(str, volumes)), folders):
             yield f"Služba {_quote(service_name)}: {message}"
 
@@ -426,10 +479,13 @@ def _env_problems(content: str) -> Iterator[str]:
 # --- Celá konfigurace ---------------------------------------------------------------------
 
 
-def config_problems(files: Sequence[ConfigFile], folders: Collection[str]) -> list[ConfigProblem]:
+def config_problems(
+    files: Sequence[ConfigFile], folders: Collection[str], project_name: str
+) -> list[ConfigProblem]:
     """Všechny důvody, proč konfiguraci nejde použít. Prázdný seznam = je v pořádku.
 
-    `folders` jsou skutečné složky repozitáře (viz checks.repo_folders).
+    `folders` jsou skutečné složky repozitáře (viz checks.repo_folders), `project_name`
+    jméno projektu v Dockeru (viz docker_project_name).
     """
     paths = [item.path for item in files]
     dockerfiles = {
@@ -456,7 +512,7 @@ def config_problems(files: Sequence[ConfigFile], folders: Collection[str]) -> li
             if contains_known_secret(item.content):
                 messages.append("Soubor obsahuje skutečný klíč nebo token.")
             if item.path == COMPOSE_FILE:
-                messages += _compose_problems(item.content, dockerfiles, folders)
+                messages += _compose_problems(item.content, dockerfiles, folders, project_name)
             elif item.path == ENV_EXAMPLE_FILE:
                 messages += _env_problems(item.content)
             else:
@@ -465,9 +521,11 @@ def config_problems(files: Sequence[ConfigFile], folders: Collection[str]) -> li
     return problems
 
 
-def require_safe_config(files: Sequence[ConfigFile], folders: Collection[str]) -> None:
+def require_safe_config(
+    files: Sequence[ConfigFile], folders: Collection[str], project_name: str
+) -> None:
     """Pro ruční úpravy: vyhodí chybu se seznamem všech problémů."""
-    if problems := config_problems(files, folders):
+    if problems := config_problems(files, folders, project_name):
         raise UnsafeConfigError(
             details=[{"path": item.path, "message": item.message} for item in problems]
         )

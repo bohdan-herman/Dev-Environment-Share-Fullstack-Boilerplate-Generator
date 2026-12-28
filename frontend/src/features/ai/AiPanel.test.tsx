@@ -25,6 +25,7 @@ const RUNNING = makeAnalysis({ status: 'running', finished_at: null })
 const DONE = makeAnalysis()
 const FAILED = makeAnalysis({
   status: 'failed',
+  created_at: '2026-12-21T10:00:00Z',
   error: { code: 'ai_overloaded', message: 'AI je momentálně přetížená.' },
 })
 const POLL = `${DETAIL}/analyses/${DONE.id}`
@@ -303,6 +304,35 @@ describe('AiPanel – chyby', () => {
     expect(panel.getByRole('status')).toHaveTextContent('Platí předchozí výsledek')
     expect(panel.getByText('Python')).toBeInTheDocument()
     expect(panel.getByRole('alert')).toHaveTextContent('Analýza se nepovedla')
+  })
+
+  it('neúspěch starší než výsledek (nová analýza v jiné kartě) už nehlásí', async () => {
+    const { panel } = await openPanel({
+      [DETAIL]: ok(ANALYSED),
+      [LIST]: ok([{ ...FAILED, created_at: '2026-12-19T10:00:00Z' }]),
+    })
+
+    expect(panel.getByRole('status')).toHaveTextContent('Analýza je hotová')
+    expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+    expect(button(panel, 'Analyzovat znovu')).toBeEnabled()
+  })
+
+  it('po analýze načítá projekt, dokud se to nepovede', async () => {
+    const { panel, fetchMock } = await openPanel({
+      [DETAIL]: [ok(PROJECT), new TypeError('Failed to fetch'), ok(ANALYSED)],
+      [LIST]: ok([makeAnalysis({ status: 'running' })]),
+      [POLL]: ok(DONE),
+    })
+    await polls()
+    expect(calls(fetchMock, 'GET', DETAIL)).toBe(2)
+    expect(panel.queryByText('Python')).not.toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(panel.getByText('Python')).toBeInTheDocument()
+
+    // Data jsou nová – projekt bez automatické aktualizace se dál nenačítá.
+    await act(() => vi.advanceTimersByTimeAsync(120_000))
+    expect(calls(fetchMock, 'GET', DETAIL)).toBe(3)
   })
 
   it('odmítnuté spuštění ukáže zprávu serveru a načte skutečný limit', async () => {

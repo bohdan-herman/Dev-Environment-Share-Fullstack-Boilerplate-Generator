@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { ProjectConfig } from '../../api/config'
 import type { ProjectDetail } from '../../api/projects'
@@ -37,10 +37,21 @@ export function RunPanel({ project, config }: RunPanelProps) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const downloadButton = useRef<HTMLButtonElement>(null)
   const closeDialog = useCallback(() => setConfirmOpen(false), [])
   // Stejně se jmenuje i složka uvnitř archivu.
   const folder = `devshare-${project.repo_owner}-${project.repo_name}`
   const commands = COMMANDS[system]
+
+  // Tlačítko je během stahování zablokované a prohlížeč mu vezme fokus. Vrátit ho, pokud
+  // uživatel mezitím nepřešel jinam.
+  useEffect(() => {
+    if (!downloading) return
+    const button = downloadButton.current
+    return () => {
+      if (document.activeElement === document.body) button?.focus()
+    }
+  }, [downloading])
 
   async function download() {
     setConfirmOpen(false)
@@ -106,6 +117,7 @@ export function RunPanel({ project, config }: RunPanelProps) {
         <Step number={2} title="Stáhněte a rozbalte balíček">
           <p>Obsahuje konfiguraci, skripty a návod. Kód projektu stáhne až skript z GitHubu.</p>
           <Button
+            ref={downloadButton}
             size="sm"
             className="self-start"
             loading={downloading}

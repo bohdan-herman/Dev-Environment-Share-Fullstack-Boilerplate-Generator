@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.ai.schemas import AiSummary, NewerAnalysis
-from app.modules.ai.service import get_last_result
+from app.modules.ai.service import fail_interrupted, get_last_result
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.github_account.dependencies import UserGitHub
 from app.modules.github_account.service import has_github_token
@@ -88,6 +88,10 @@ def list_my_projects(user: CurrentUser, db: Db) -> list[MyProject]:
     """Projekty přihlášeného uživatele se stavem AI analýzy, nejnovější první."""
     projects = service.list_user_projects(db, user)
     states = get_ai_states(db, projects)
+    running = [project.id for project in projects if states[project.id] == "running"]
+    # Spadlá analýza by jinak na kartě běžela donekonečna.
+    if sum(fail_interrupted(db, project_id) for project_id in running):
+        states = get_ai_states(db, projects)
     return [MyProject.from_project(project, states[project.id]) for project in projects]
 
 

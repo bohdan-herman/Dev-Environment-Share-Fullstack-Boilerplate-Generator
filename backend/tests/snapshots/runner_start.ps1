@@ -143,6 +143,7 @@ try {
         if ($LASTEXITCODE -ne 0) { Stop-WithMessage 'Složku repo se nepodařilo vytvořit.' }
         # Konce řádků zůstanou jako v repozitáři, jinak by v kontejneru nešly spustit skripty.
         Invoke-RepoGit config core.autocrlf false
+        Invoke-RepoGit config core.eol lf
         Invoke-RepoGit config core.longpaths true
         Invoke-RepoGit fetch --depth 1 --no-tags $Adresa $Commit
         if ($LASTEXITCODE -ne 0) {

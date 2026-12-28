@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import Engine, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -20,7 +20,7 @@ from app.modules.project_config.models import ProjectConfig
 from app.modules.projects.github_fake import FakeGitHubClient
 from app.modules.projects.models import Project
 from app.modules.users.models import User
-from tests.test_ai_api import ManualRunner, add_analysis, add_project
+from tests.test_ai_api import ManualRunner, add_analysis, add_project, computed_elsewhere
 from tests.test_project_config import make_older
 from tests.test_projects_api import auth, make_user
 
@@ -206,13 +206,16 @@ def states(api: TestClient, user: User) -> dict[str, str]:
     return {item["repo_name"]: item["ai_state"] for item in items}
 
 
-def test_state_in_list_follows_analysis(api: TestClient, runner: ManualRunner, jan: User) -> None:
+def test_state_in_list_follows_analysis(
+    api: TestClient, runner: ManualRunner, db_engine: Engine, jan: User
+) -> None:
     project_id = create(api, jan)["id"]
     create(api, jan, "druhy")
     assert states(api, jan) == {"ukazka": "none", "druhy": "none"}
 
-    api.post(f"/api/projects/{project_id}/analyses", headers=auth(jan))
-    assert states(api, jan) == {"ukazka": "running", "druhy": "none"}
+    started = api.post(f"/api/projects/{project_id}/analyses", headers=auth(jan)).json()
+    with computed_elsewhere(db_engine, uuid.UUID(started["id"])):
+        assert states(api, jan) == {"ukazka": "running", "druhy": "none"}
 
     runner.finish()
     assert states(api, jan) == {"ukazka": "ready", "druhy": "none"}
@@ -222,8 +225,17 @@ def test_state_in_list_follows_analysis(api: TestClient, runner: ManualRunner, j
     assert states(api, jan) == {"ukazka": "outdated", "druhy": "none"}
 
 
+def test_crashed_analysis_does_not_run_in_list_forever(
+    api: TestClient, db_session: Session, jan: User
+) -> None:
+    project = create(api, jan)
+    add_analysis(db_session, db_session.get(Project, uuid.UUID(project["id"])), "running")
+
+    assert states(api, jan) == {"ukazka": "failed"}
+
+
 def test_failed_state_only_without_config(
-    api: TestClient, runner: ManualRunner, db_session: Session, jan: User
+    api: TestClient, runner: ManualRunner, db_engine: Engine, db_session: Session, jan: User
 ) -> None:
     ready = create(api, jan)
     analyse(api, runner, ready["id"], jan)
@@ -235,8 +247,9 @@ def test_failed_state_only_without_config(
     # Neúspěch po úspěchu: konfigurace platí dál. Nová analýza po neúspěchu: zase běží.
     make_older(db_session)
     add_analysis(db_session, db_session.get(Project, uuid.UUID(ready["id"])), "failed")
-    add_analysis(db_session, db_session.get(Project, uuid.UUID(failed["id"])), "running")
-    assert states(api, jan) == {"ukazka": "ready", "ai-chyba-vypadek": "running"}
+    again = add_analysis(db_session, db_session.get(Project, uuid.UUID(failed["id"])), "running")
+    with computed_elsewhere(db_engine, again.id):
+        assert states(api, jan) == {"ukazka": "ready", "ai-chyba-vypadek": "running"}
 
 
 @pytest.mark.parametrize("change", [{"files": []}, {"commit_sha": None}])

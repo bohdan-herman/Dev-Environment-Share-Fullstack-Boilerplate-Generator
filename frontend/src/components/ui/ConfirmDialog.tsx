@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Button } from './Button'
@@ -39,15 +39,20 @@ export function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
 
+  const closeByKey = useEffectEvent(() => {
+    if (!busy) onCancel()
+  })
+
+  // Závisí jen na otevření: překreslení stránky pod dialogem nesmí přesunout fokus.
   useEffect(() => {
     if (!open) return
     const previouslyFocused = document.activeElement as HTMLElement | null
     cancelRef.current?.focus()
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) {
+      if (event.key === 'Escape') {
         event.preventDefault()
-        onCancel()
+        closeByKey()
       }
       if (event.key === 'Tab' && dialogRef.current) {
         // Udržet fokus uvnitř dialogu.
@@ -70,7 +75,7 @@ export function ConfirmDialog({
       // Vrátit fokus tam, kde byl před otevřením dialogu.
       previouslyFocused?.focus?.()
     }
-  }, [open, busy, onCancel])
+  }, [open])
 
   if (!open) return null
 

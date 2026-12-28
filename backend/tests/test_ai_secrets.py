@@ -54,6 +54,11 @@ def test_private_key_is_masked_even_without_end(ending: str) -> None:
         (f"ADMIN_PASSWORD_2={SECRET}", f"ADMIN_PASSWORD_2={MASK}"),
         ("TOKEN=ab,cd#ef}gh", f"TOKEN={MASK}"),
         (f'SECRET="{SECRET}', f"SECRET={MASK}"),
+        (f"DB_PASS={SECRET}", f"DB_PASS={MASK}"),
+        (f"RAILS_MASTER_KEY={SECRET}", f"RAILS_MASTER_KEY={MASK}"),
+        (f"APP_KEY=base64:{SECRET}", f"APP_KEY={MASK}"),
+        (f"STRIPE_KEY={SECRET}", f"STRIPE_KEY={MASK}"),
+        (f"SUPABASE_SERVICE_ROLE_KEY={SECRET}", f"SUPABASE_SERVICE_ROLE_KEY={MASK}"),
         # YAML a docker-compose
         (f"  POSTGRES_PASSWORD: {SECRET}", f"  POSTGRES_PASSWORD: {MASK}"),
         (f"  - MYSQL_ROOT_PASSWORD={SECRET}", f"  - MYSQL_ROOT_PASSWORD={MASK}"),
@@ -71,6 +76,7 @@ def test_private_key_is_masked_even_without_end(ending: str) -> None:
         ),
         (f"process.env.JWT_SECRET || '{SECRET}'", f"process.env.JWT_SECRET || '{MASK}'"),
         (f"apiKey: '{SECRET}',", f"apiKey: '{MASK}',"),
+        (f"auth: {{ user: 'jan', pass: '{SECRET}' }}", f"auth: {{ user: 'jan', pass: '{MASK}' }}"),
         # Dockerfile a příkazová řádka
         (f"ENV DB_PASSWORD {SECRET}", f"ENV DB_PASSWORD {MASK}"),
         (f"ENV DB_PASSWORD={SECRET}", f"ENV DB_PASSWORD={MASK}"),
@@ -109,6 +115,7 @@ def test_value_is_masked_and_rest_is_kept(source: str, expected: str) -> None:
         "postgresql://${DB_USER}:${DB_PASSWORD}@db/app",
         # Knihovny a jejich verze
         '"jsonwebtoken": "^9.0.2"',
+        "bypass: 1\ncompass=sever",
         '"@scope/generate-password": "^2.1.0"',
         '"csrf-token": "1.0.0",',
         "huggingface-token==1.2",

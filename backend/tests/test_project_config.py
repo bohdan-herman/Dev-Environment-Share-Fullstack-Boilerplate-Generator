@@ -28,8 +28,11 @@ from tests.conftest import alembic_config
 from tests.test_ai_api import ManualRunner, add_analysis, add_project, error_code
 from tests.test_projects_api import auth, make_user
 
-UNSAFE = "services: {api: {image: python, privileged: true}}"
-BUILD = "services: {{api: {{build: {{context: {}, dockerfile: {}Dockerfile}}}}}}"
+UNSAFE = "name: devshare-jan_ukazka\nservices: {api: {image: python, privileged: true}}"
+BUILD = (
+    "name: devshare-jan_ukazka\n"
+    "services: {{api: {{build: {{context: {}, dockerfile: {}Dockerfile}}}}}}"
+)
 
 
 @pytest.fixture(autouse=True)

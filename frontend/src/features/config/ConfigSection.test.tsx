@@ -372,6 +372,50 @@ describe('úprava konfigurace', () => {
 
     expect(await section.findByText('Můj popis.')).toBeInTheDocument()
     expect(section.queryByRole('form')).not.toBeInTheDocument()
+    expect(section.getByRole('button', { name: 'Upravit' })).toHaveFocus()
+  })
+
+  it('když se nová verze nenačte, starou neukáže a jde to zkusit znovu', async () => {
+    const { section, user, description, save } = await openEditor({
+      [CONFIG_URL]: [ok(CONFIG), new Error('offline'), ok(EDITED)],
+      [`PUT ${CONFIG_URL}`]: apiError(409, 'config_changed', 'Konfigurace se mezitím změnila.'),
+    })
+    await user.type(description, 'x')
+    await save()
+    await user.click(
+      await section.findByRole('button', { name: 'Zahodit úpravy a načíst novou verzi' }),
+    )
+
+    expect(await section.findByRole('alert')).toHaveTextContent('Server je nedostupný.')
+    expect(section.queryByRole('button', { name: 'Upravit' })).not.toBeInTheDocument()
+
+    await user.click(section.getByRole('button', { name: 'Načíst znovu' }))
+    expect(await section.findByText('Můj popis.')).toBeInTheDocument()
+  })
+
+  it('neúspěšné načtení ohlásí i u už zobrazené konfigurace', async () => {
+    const { section, user } = await openEditor({
+      [CONFIG_URL]: [ok(CONFIG), new Error('offline'), ok(CONFIG)],
+    })
+    await user.click(section.getByRole('button', { name: 'Zrušit' }))
+
+    expect(await section.findByRole('alert')).toHaveTextContent('nemusí být aktuální')
+
+    await user.click(section.getByRole('button', { name: 'Načíst znovu' }))
+    await waitFor(() => expect(section.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('výpadek při obnovení přihlášení rozepsaný text nezahodí', async () => {
+    const { router, section, user, description, save } = await openEditor({
+      'POST /api/auth/refresh': [tokenResponse(), { status: 502 }],
+      [`PUT ${CONFIG_URL}`]: apiError(401, 'invalid_token'),
+    })
+    await user.type(description, ' Dodatek.')
+    await save()
+
+    expect(await section.findByRole('alert')).toBeInTheDocument()
+    expect(description).toHaveValue(`${CONFIG.description} Dodatek.`)
+    expect(router.state.location.pathname).toBe(`/projects/${PROJECT.id}`)
   })
 
   it('zrušení beze změny editor hned zavře, se změnou se nejdřív zeptá', async () => {
