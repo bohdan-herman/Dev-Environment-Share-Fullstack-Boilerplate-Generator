@@ -218,11 +218,14 @@ def _dockerfile(service: Service) -> str:
 
 # --- docker-compose.yml -------------------------------------------------------------------
 
+# Na macOS je má obsazené systém (přijímač AirPlay).
+MACOS_PORTS = {5000, 7000}
+
 
 def _host_port(port: int, used: set[int]) -> int:
     """Port na počítači uživatele: pokud možno stejný, bez kolizí a mimo vyhrazené do 1023."""
     candidate = port if port >= 1024 else 8000 + port
-    while candidate in used:
+    while candidate in used | MACOS_PORTS:
         candidate = candidate + 1 if candidate < 65535 else 1024
     used.add(candidate)
     return candidate
@@ -276,6 +279,9 @@ def _secret_placeholder(name: str, has_database: bool) -> str:
     if words & {"API", "CLIENT", "STRIPE", "AWS", "WEBHOOK", "GITHUB", "GOOGLE", "ACCESS"}:
         return ""
     is_local = words & {"SECRET", "JWT", "SESSION", "SALT", "PEPPER", "COOKIE", "SIGNING"}
+    # Účet správce si projekt při prvním spuštění vytvoří sám.
+    if is_password and words & {"ADMIN", "SUPERUSER"}:
+        return LOCAL_SECRET
     return LOCAL_SECRET if is_local else ""
 
 
@@ -287,7 +293,7 @@ def _env_example(variables: list[EnvironmentVariable], has_database: bool) -> st
         if item.is_secret or is_real_secret(item.name, item.example):
             value = _secret_placeholder(item.name, has_database)
             if not value:
-                note = f"DOPLŇTE: {note}"
+                note = f"{'DOPLŇTE' if item.is_required else 'Volitelné'}: {note}"
         lines += ["", *([f"# {note}"] if note else []), f"{item.name}={_env_value(value)}"]
     return "\n".join(lines) + "\n"
 

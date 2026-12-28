@@ -129,6 +129,14 @@ def test_sqlite_needs_no_service() -> None:
     assert "depends_on" not in data["services"]["api"]
 
 
+@pytest.mark.parametrize(("port", "host_port"), [(5000, 5001), (7000, 7001)])
+def test_ports_used_by_macos_are_avoided(port: int, host_port: int) -> None:
+    data = compose(build(services=[SERVICE | {"port": port}]))
+
+    [service] = data["services"].values()
+    assert service["ports"][0].endswith(f":-{host_port}}}:{port}")
+
+
 def test_ports_are_local_and_do_not_collide() -> None:
     ports = [8000, 8000, 80, 80, 65535, 65535, None]
     services = [SERVICE | {"name": f"s{i}", "port": port} for i, port in enumerate(ports)]
@@ -378,7 +386,9 @@ def test_env_value(value: str, line: str) -> None:
         ("SECRET_KEY", LOCAL_SECRET),
         ("DB_PASSWORD", "app"),
         ("PGPASSWORD", "app"),
-        ("ADMIN_PASSWORD", ""),
+        ("ADMIN_PASSWORD", LOCAL_SECRET),
+        ("FIRST_SUPERUSER_PASSWORD", LOCAL_SECRET),
+        ("SMTP_PASSWORD", ""),
         ("OPENAI_API_KEY", ""),
         ("GITHUB_CLIENT_SECRET", ""),
     ],
@@ -389,6 +399,14 @@ def test_secret_placeholder(name: str, value: str) -> None:
     assert text.splitlines()[-1] == f"{name}={value}"
     assert ("DOPLŇTE" in text) == (value == "")
     assert "skutečné" not in text
+
+
+def test_optional_value_does_not_stop_the_script() -> None:
+    text = env({"name": "SENTRY_TOKEN", "is_secret": True, "is_required": False})
+
+    assert "# Volitelné: " in text
+    assert "DOPLŇTE" not in text
+    assert text.endswith("SENTRY_TOKEN=\n")
 
 
 def test_database_password_without_database_must_be_filled_in() -> None:

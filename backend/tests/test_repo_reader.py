@@ -87,7 +87,7 @@ def test_selects_known_files_in_root() -> None:
         blob("requirements.txt"),
         blob("Dockerfile"),
         blob(".env.example"),
-        blob("main.py"),
+        blob("utils.py"),
         blob("logo.png"),
         folder("src"),
     ]
@@ -137,6 +137,37 @@ def test_root_files_come_first_then_by_priority() -> None:
         "Makefile",
         "frontend/package.json",
     ]
+
+
+def test_code_comes_last_and_is_limited() -> None:
+    """Z nastavení a vstupního souboru se pozná port a proměnné, nesmí ale vytlačit ostatní."""
+    entries = [
+        blob("app.py"),
+        blob("main.py"),
+        blob("web/settings.py"),
+        blob("server.js"),
+        blob("index.js"),
+        blob("api/web/package.json"),
+        blob("Procfile"),
+        blob("tests/config.py"),
+        blob("a/b/c/settings.py"),
+    ]
+
+    assert paths(select_key_files(entries)) == [
+        "Procfile",
+        "api/web/package.json",
+        "web/settings.py",
+        "app.py",
+        "main.py",
+        "server.js",
+    ]
+
+
+def test_code_does_not_replace_other_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(repo_reader, "MAX_KEY_FILES", 2)
+    entries = [blob("app.py"), blob("a/package.json"), blob("b/package.json")]
+
+    assert paths(select_key_files(entries)) == ["a/package.json", "b/package.json"]
 
 
 def test_readme_only_from_root() -> None:
@@ -214,7 +245,7 @@ def test_file_tree_is_limited(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_read_repository(api: respx.MockRouter, github: GitHubClient) -> None:
-    entries = [blob("README.md", 13), blob("package.json", 20), blob("src/app.js", 99)]
+    entries = [blob("README.md", 13), blob("package.json", 20), blob("src/utils.js", 99)]
     tree_route = api.get(f"{REPO}/git/trees/main").respond(200, json=tree_json(entries))
     api.get(f"{REPO}/git/blobs/sha-README.md").respond(200, json=blob_json(b"# Projekt\n"))
     api.get(f"{REPO}/git/blobs/sha-package.json").respond(200, json=blob_json(b'{"name":"x"}'))
@@ -225,7 +256,7 @@ def test_read_repository(api: respx.MockRouter, github: GitHubClient) -> None:
     assert [item["path"] for item in snapshot.file_tree] == [
         "package.json",
         "README.md",
-        "src/app.js",
+        "src/utils.js",
     ]
     assert snapshot.key_files == [
         {

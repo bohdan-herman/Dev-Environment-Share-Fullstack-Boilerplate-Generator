@@ -27,7 +27,13 @@ SERVICE: dict[str, Any] = {
     "start_command": "uvicorn app.main:app --host 0.0.0.0",
     "port": 8000,
 }
-VARIABLE = {"name": "PORT", "example": "8000", "description": "Port serveru.", "is_secret": False}
+VARIABLE = {
+    "name": "PORT",
+    "example": "8000",
+    "description": "Port serveru.",
+    "is_secret": False,
+    "is_required": True,
+}
 RESULT: dict[str, Any] = {
     "project_type": "python",
     "description": "REST API pro správu úkolů.",
@@ -54,6 +60,19 @@ def parse_variable(**changes: Any) -> Any:
 
 
 # --- platný výsledek --------------------------------------------------------------------
+
+
+def test_variable_stored_before_is_required_existed() -> None:
+    old = {name: value for name, value in VARIABLE.items() if name != "is_required"}
+
+    assert parse(environment=[old]).environment[0].is_required is True
+
+
+def test_claude_always_fills_in_is_required() -> None:
+    variable = AnalysisResult.model_json_schema()["$defs"]["EnvironmentVariable"]
+
+    assert "is_required" in variable["required"]
+    assert "default" not in variable["properties"]["is_required"]
 
 
 def test_valid_result_is_unchanged() -> None:

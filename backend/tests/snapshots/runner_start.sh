@@ -41,6 +41,11 @@ zkus_port() {
   curl -q --silent --output /dev/null --noproxy '*' --max-time 3 "http://localhost:$1"
 }
 
+# Vypíše stav odpovědi HTTP, např. 200. Neúspěch = aplikace neodpověděla.
+stav_odpovedi() {
+  curl -q --silent --output /dev/null --write-out '%{http_code}' --noproxy '*' --max-time 3 "http://localhost:$1"
+}
+
 CDPATH='' cd -- "$(dirname -- "$0")"
 export GIT_TERMINAL_PROMPT=0
 # S těmito proměnnými by Git pracoval s jiným repozitářem než ve složce repo nebo se ptal
@@ -157,17 +162,26 @@ while :; do
     konec 'Projekt se spustil, ale hned skončil. Důvod je ve výpisu výše.'
   fi
   neodpovida=''
+  chyba=''
   for polozka in 8000:HOST_PORT_API:api 3000::web; do
-    zkus_port "$(port_polozky "$polozka")" || neodpovida=ano
+    stav=$(stav_odpovedi "$(port_polozky "$polozka")" 2>/dev/null) || neodpovida=ano
+    case $stav in 5??) chyba=$stav ;; esac
   done
   pokus=$((pokus + 1))
-  if [ -z "$neodpovida" ] || [ "$pokus" -ge "$POKUSY" ]; then
+  if [ -z "$neodpovida$chyba" ] || [ "$pokus" -ge "$POKUSY" ]; then
+    break
+  fi
+  # Chyba serveru při startu bývá dočasná, ale celou minutu na ni čekat nemá smysl.
+  if [ -z "$neodpovida" ] && [ "$pokus" -ge 10 ]; then
     break
   fi
 done
 
 if [ -n "$neodpovida" ]; then
   printf '\nProjekt je spuštěný, ale zatím neodpovídá. Zkuste ho otevřít za chvíli.\n'
+elif [ -n "$chyba" ]; then
+  compose logs --tail 30
+  printf '\nProjekt je spuštěný, ale odpovídá chybou (HTTP %s). Důvod bývá ve výpisu výše.\n' "$chyba"
 else
   printf '\nProjekt běží.\n'
 fi

@@ -91,7 +91,7 @@ class Settings(BaseSettings):
     # Claude API (AI analýza repozitáře). Bez klíče běží zbytek aplikace beze změny.
     # SecretStr: klíč se neukáže ve výpisu nastavení ani v logu.
     anthropic_api_key: SecretStr | None = None
-    ai_model: str = Field(default="claude-opus-5-6", min_length=1, max_length=100)
+    ai_model: str = Field(default="claude-sonnet-5-6", min_length=1, max_length=100)
     # Jak důkladně model přemýšlí – vyšší hodnota je pomalejší a dražší.
     ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     # Strop délky odpovědi včetně přemýšlení (chrání před nečekanými náklady).

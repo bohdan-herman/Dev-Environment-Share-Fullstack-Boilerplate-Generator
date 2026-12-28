@@ -15,6 +15,7 @@ from app.modules.projects.github_client import GitHubClient, RepoMetadata, TreeE
 
 MAX_TREE_ENTRIES = 2000  # kolik položek stromu se uloží
 MAX_KEY_FILES = 15  # kolik klíčových souborů se načte
+MAX_CODE_FILES = 4  # kolik z nich smí být soubory s kódem
 MAX_FILE_BYTES = 50_000  # delší obsah se ořízne
 MAX_DOWNLOAD_BYTES = 1_000_000  # větší soubory se vůbec nestahují
 MAX_KEY_FILE_DEPTH = 2  # např. frontend/package.json (hloubka 1), apps/web/package.json (2)
@@ -47,9 +48,23 @@ KEY_FILE_PRIORITY: dict[str, int] = {
     "next.config.js": 5,
     "next.config.mjs": 5,
     "manage.py": 5,
+    "procfile": 5,
     "makefile": 6,
     ".nvmrc": 6,
     ".python-version": 6,
+}
+
+# Kód, ze kterého jde poznat port, proměnné a přepínání vývojového režimu. Zařadí se až za
+# ostatní soubory, když na něj zbude místo.
+CODE_FILE_PRIORITY: dict[str, int] = {
+    "settings.py": 0,
+    "config.py": 0,
+    "server.js": 1,
+    "server.ts": 1,
+    "app.py": 1,
+    "main.py": 1,
+    "app.js": 2,
+    "index.js": 2,
 }
 
 # README má smysl jen v kořeni – v podsložkách bývají dokumentace knihoven.
@@ -102,26 +117,29 @@ def _in_dirs(path: PurePosixPath, dirs: set[str]) -> bool:
 
 
 def select_key_files(entries: list[TreeEntry]) -> list[TreeEntry]:
-    """Vybere klíčové soubory: nejdřív kořen, pak podle priority a hloubky."""
+    """Vybere klíčové soubory: nejdřív kořen, pak podle priority a hloubky, nakonec kód."""
     candidates: list[tuple[int, int, str, TreeEntry]] = []
+    code: list[tuple[int, int, str, TreeEntry]] = []
     for entry in entries:
         if entry.type != "blob":
             continue
         path = PurePosixPath(entry.path)
         name = path.name.lower()
         depth = len(path.parts) - 1
-        if (
-            name not in KEY_FILE_PRIORITY
-            or depth > MAX_KEY_FILE_DEPTH
-            or _in_dirs(path, KEY_FILE_IGNORED_DIRS)
-        ):
+        if depth > MAX_KEY_FILE_DEPTH or _in_dirs(path, KEY_FILE_IGNORED_DIRS):
+            continue
+        if name in CODE_FILE_PRIORITY:
+            code.append((CODE_FILE_PRIORITY[name], depth, entry.path.lower(), entry))
+        if name not in KEY_FILE_PRIORITY:
             continue
         if name in ROOT_ONLY and depth > 0:
             continue
         candidates.append((depth, KEY_FILE_PRIORITY[name], entry.path.lower(), entry))
 
     candidates.sort(key=lambda item: item[:3])
-    return [entry for *_, entry in candidates[:MAX_KEY_FILES]]
+    code.sort(key=lambda item: item[:3])
+    selected = candidates + code[:MAX_CODE_FILES]
+    return [entry for *_, entry in selected[:MAX_KEY_FILES]]
 
 
 def build_file_tree(entries: list[TreeEntry]) -> tuple[list[dict], bool]:

@@ -12,7 +12,7 @@ from app.modules.ai.context import AiContext
 from app.modules.ai.detection import Detection
 from app.modules.ai.secrets import MASK
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 SYSTEM_PROMPT = f"""\
 Jsi zkušený vývojář a připravuješ projekty z GitHubu ke spuštění na cizím počítači. Z dat o jednom \
@@ -51,6 +51,9 @@ U frontendu proto stačí vývojový server.
 vyžaduje.
 - Příkazy se spouští v Linuxu v sh ve složce služby. Co v image chybí (pnpm, uv, poetry), \
 nainstaluj na začátku instalačního příkazu.
+- Když projekt verzi Pythonu neuvádí a balíčky mají připnuté starší verze, vyber Python z doby \
+jejich vydání (např. k balíčkům z roku 2023 Python 3.11). Pro novější Python nemají hotové \
+sestavení a image slim nemá překladač.
 - npm ci použij jen tehdy, když je ve složce služby package-lock.json, jinak npm install.
 - Monorepo se společným zámkem závislostí spouštěj z kořene: cestu nech prázdnou a v příkazech \
 vyber balíček, např. pnpm --filter web dev.
@@ -59,6 +62,8 @@ vyber balíček, např. pnpm --filter web dev.
 
 <promenne>
 Uveď jen proměnné, které projekt podle dat opravdu čte. Skutečné tajné hodnoty nikdy neuváděj.
+Když projekt podle proměnné přepíná vývojový a produkční režim (DEBUG, ENVIRONMENT, NODE_ENV) \
+a bez ní by běžel v produkčním, uveď ji s hodnotou pro vývoj.
 Server připraví databáze s uživatelem, heslem i názvem databáze app. V kontejnerech mají tyto \
 adresy, hodnoty proměnných podle nich uprav do tvaru, který projekt čeká:
 - postgresql://app:app@postgresql:5432/app

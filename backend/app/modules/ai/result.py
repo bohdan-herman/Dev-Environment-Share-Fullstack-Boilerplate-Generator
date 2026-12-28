@@ -13,7 +13,14 @@ import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 ProjectType = Literal["nodejs", "python", "react", "other"]
 Database = Literal["postgresql", "mysql", "mongodb", "redis", "sqlite"]
@@ -137,8 +144,16 @@ class Service(BaseModel):
     )
 
 
+def _always_send_is_required(schema: dict[str, Any]) -> None:
+    """Claude má pole vyplnit vždy, výchozí hodnota je jen pro dřív uložené výsledky."""
+    del schema["properties"]["is_required"]["default"]
+    schema["required"].append("is_required")
+
+
 class EnvironmentVariable(BaseModel):
     """Proměnná prostředí, kterou projekt čte."""
+
+    model_config = ConfigDict(json_schema_extra=_always_send_is_required)
 
     name: str = Field(
         max_length=100,
@@ -150,6 +165,11 @@ class EnvironmentVariable(BaseModel):
     )
     description: Text = Field(description="K čemu proměnná slouží, česky jednou větou.")
     is_secret: bool = Field(description="Heslo, klíč, token nebo jiná tajná hodnota.")
+    is_required: bool = Field(
+        default=True,
+        description="true, když se projekt bez hodnoty nespustí. false u volitelných funkcí, "
+        "např. odesílání e-mailů nebo hlášení chyb.",
+    )
 
     @model_validator(mode="after")
     def forget_secret_example(self) -> "EnvironmentVariable":

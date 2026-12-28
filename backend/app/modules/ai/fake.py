@@ -74,6 +74,7 @@ FAKE_RESULTS: dict[str, dict[str, Any]] = {
                 "example": "3000",
                 "description": "Port, na kterém server běží.",
                 "is_secret": False,
+                "is_required": True,
             }
         ],
         "databases": [],

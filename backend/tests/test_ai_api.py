@@ -134,7 +134,7 @@ def add_analysis(db: Session, project: Project, status: str, **fields: Any) -> A
         project_id=project.id,
         user_id=project.owner_id,
         status=status,
-        model="claude-opus-5-6",
+        model="claude-sonnet-5-6",
         prompt_version="1",
         **(values | fields),
     )

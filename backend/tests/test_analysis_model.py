@@ -56,7 +56,7 @@ def make_analysis(project: Project, status: str = "pending", **fields: Any) -> A
         project_id=project.id,
         user_id=project.owner_id,
         status=status,
-        model="claude-opus-5-6",
+        model="claude-sonnet-5-6",
         prompt_version="1",
         **{**STATUS_FIELDS.get(status, {}), **fields},
     )
@@ -67,7 +67,10 @@ def make_analysis(project: Project, status: str = "pending", **fields: Any) -> A
 
 def test_defaults(db_session: Session, project: Project) -> None:
     analysis = Analysis(
-        project_id=project.id, user_id=project.owner_id, model="claude-opus-5-6", prompt_version="1"
+        project_id=project.id,
+        user_id=project.owner_id,
+        model="claude-sonnet-5-6",
+        prompt_version="1",
     )
     db_session.add(analysis)
     db_session.flush()

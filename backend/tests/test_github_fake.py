@@ -56,6 +56,7 @@ def test_fake_repository_works_with_repo_reader() -> None:
         "README.md",
         "requirements.txt",
         "Dockerfile",
+        "app/main.py",
     ]
     assert snapshot.key_files[0]["content"].startswith("# Ukázkový projekt")
 

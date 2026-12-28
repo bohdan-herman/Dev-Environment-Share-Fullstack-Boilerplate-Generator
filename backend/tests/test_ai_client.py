@@ -33,7 +33,7 @@ from app.modules.ai.client import (
 )
 
 KEY = "sk-ant-tajny-testovaci-klic"
-MODEL = "claude-opus-5-6"
+MODEL = "claude-sonnet-5-6"
 VALID = '{"name": "Ukázka", "port": 8000}'
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -130,7 +130,7 @@ def test_request_contains_settings_and_schema() -> None:
         requests.append(request)
         return stream(*message_events(VALID))(request)
 
-    ask(handler, ai_model="claude-sonnet-5-6", ai_effort="low", ai_max_output_tokens=2000)
+    ask(handler, ai_model="claude-opus-5-6", ai_effort="low", ai_max_output_tokens=2000)
 
     [request] = requests
     body = json.loads(request.content)
@@ -138,7 +138,7 @@ def test_request_contains_settings_and_schema() -> None:
     assert KEY in " ".join(request.headers.values())
     assert "server-side-fallback-2026-07-01" in request.headers["anthropic-beta"]
     assert body["fallbacks"] == "default"
-    assert body["model"] == "claude-sonnet-5-6"
+    assert body["model"] == "claude-opus-5-6"
     assert body["max_tokens"] == 2000
     assert body["stream"] is True
     assert body["system"] == "Jsi analytik."
@@ -186,7 +186,7 @@ def fallback_usage() -> dict[str, Any]:
             },
             {
                 "type": "fallback_message",
-                "model": "claude-opus-4-8",
+                "model": "claude-sonnet-5-5",
                 "input_tokens": 100,
                 "output_tokens": 40,
                 **empty_cache,
@@ -198,7 +198,7 @@ def fallback_usage() -> dict[str, Any]:
 FALLBACK_BLOCK = {
     "type": "fallback",
     "from": {"model": MODEL},
-    "to": {"model": "claude-opus-4-8"},
+    "to": {"model": "claude-sonnet-5-5"},
 }
 
 
@@ -213,12 +213,12 @@ FALLBACK_BLOCK = {
     ],
 )
 def test_answer_of_fallback_model(blocks: tuple[Any, ...]) -> None:
-    events = message_events(*blocks, usage=fallback_usage(), model="claude-opus-4-8")
+    events = message_events(*blocks, usage=fallback_usage(), model="claude-sonnet-5-5")
 
     result = ask(stream(*events))
 
     assert result.output.port == 8000
-    assert result.model == "claude-opus-4-8"
+    assert result.model == "claude-sonnet-5-5"
     # Počítají se oba pokusy, ne jen ten úspěšný.
     assert result.usage == AiUsage(input_tokens=200, output_tokens=47)
 

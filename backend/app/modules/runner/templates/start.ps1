@@ -62,6 +62,14 @@ function Test-Port([string]$Port) {
     return $LASTEXITCODE
 }
 
+# Vrátí stav odpovědi HTTP, např. 200. 0 = aplikace neodpověděla.
+function Get-HttpStatus([string]$Port) {
+    if (-not $Curl) { return 0 }
+    $Output = & $Curl.Source -q --silent --write-out '\n%{http_code}' --noproxy '*' --max-time 3 "http://localhost:$Port"
+    if ($LASTEXITCODE -ne 0) { return 0 }
+    return [int]@($Output)[-1]
+}
+
 # S těmito proměnnými by Git pracoval s jiným repozitářem než ve složce repo nebo se ptal
 # na heslo v okně editoru.
 # Po skončení se vrátí, v otevřeném okně PowerShellu by jinak zůstaly změněné.
@@ -187,15 +195,23 @@ try {
             Stop-WithMessage 'Projekt se spustil, ale hned skončil. Důvod je ve výpisu výše.'
         }
         $Silent = $false
+        $Failure = 0
         foreach ($Item in @(@@PORTY@@)) {
-            if ((Test-Port (Get-ItemPort $Item)) -ne 0) { $Silent = $true }
+            $Status = Get-HttpStatus (Get-ItemPort $Item)
+            if ($Status -eq 0) { $Silent = $true }
+            if ($Status -ge 500) { $Failure = $Status }
         }
-        if (-not $Silent) { break }
+        if (-not $Silent -and $Failure -eq 0) { break }
+        # Chyba serveru při startu bývá dočasná, ale celou minutu na ni čekat nemá smysl.
+        if (-not $Silent -and $Attempt -ge 10) { break }
     }
 
     Write-Host ''
     if ($Silent) {
         Write-Host 'Projekt je spuštěný, ale zatím neodpovídá. Zkuste ho otevřít za chvíli.'
+    } elseif ($Failure -ne 0) {
+        Invoke-Compose logs --tail 30
+        Write-Host "Projekt je spuštěný, ale odpovídá chybou (HTTP $Failure). Důvod bývá ve výpisu výše."
     } else {
         Write-Host 'Projekt běží.'
     }

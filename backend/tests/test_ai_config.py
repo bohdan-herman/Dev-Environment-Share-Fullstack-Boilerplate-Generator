@@ -38,7 +38,7 @@ def test_default_values() -> None:
     settings = make_settings()
 
     assert settings.anthropic_api_key is None
-    assert settings.ai_model == "claude-opus-5-6"
+    assert settings.ai_model == "claude-sonnet-5-6"
     assert settings.ai_effort == "medium"
     assert settings.ai_max_output_tokens == 16_000
     assert settings.ai_timeout_seconds == 180

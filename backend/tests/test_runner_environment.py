@@ -212,9 +212,9 @@ def test_running_project_does_not_block_itself(computer: Computer, busy_port: in
 # --- po spuštění --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("status", [200, 404, 500])
+@pytest.mark.parametrize("status", [200, 302, 404])
 def test_waits_for_answer(computer: Computer, status: int) -> None:
-    """Aplikace naběhne až po prvním neúspěšném pokusu. Stačí jakákoli odpověď HTTP."""
+    """Aplikace naběhne až po prvním neúspěšném pokusu. Stačí odpověď, která není chybou serveru."""
     port = free_port()
     prepare(computer, AppPort("api", port, None), AppPort("web", port, None))
     servers: list[Server] = []
@@ -238,6 +238,34 @@ def test_waits_for_answer(computer: Computer, status: int) -> None:
     assert computer.attempts == 2
     assert "Projekt běží." in result.stdout
     assert f"  api: http://localhost:{port}\n  web: http://localhost:{port}\n" in result.stdout
+
+
+def test_application_answers_with_error(computer: Computer) -> None:
+    port, other = free_port(), free_port()
+    prepare(computer, AppPort("api", port, None), AppPort("web", other, None))
+    servers: list[Server] = []
+    ready = computer.root / "aplikace-bezi"
+
+    def start_after_first_attempt() -> None:
+        deadline = time.monotonic() + 30
+        while computer.attempts < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        servers.extend([Server(port, 500), Server(other)])
+        ready.touch()
+
+    thread = threading.Thread(target=start_after_first_attempt)
+    thread.start()
+    result = computer.run(WAIT_FOR=str(ready))
+    thread.join()
+    for server in servers:
+        server.close()
+
+    assert result.returncode == 0, result.stderr
+    assert computer.attempts == 10
+    assert "odpovídá chybou (HTTP 500)" in result.stdout
+    assert "chyba z aplikace" in result.stdout
+    assert "Projekt běží" not in result.stdout
+    assert f"http://localhost:{port}" in result.stdout
 
 
 def test_application_does_not_answer(computer: Computer) -> None:
