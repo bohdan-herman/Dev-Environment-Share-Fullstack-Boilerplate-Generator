@@ -198,3 +198,16 @@ def test_every_fake_error_is_tested() -> None:
 
 def test_similar_repository_name_is_not_an_error() -> None:
     assert ask(f"Repozitář: e2e-test/ai-chyba-jina\n{PYTHON_PROMPT}").project_type == "python"
+
+
+def test_first_time_error_then_success() -> None:
+    first, second = (
+        f"Repozitář e2e-test/ai-chyba-poprve-{name}\n{NODE_PROMPT}" for name in ("a", "b")
+    )
+    with pytest.raises(AiOverloadedError):
+        ask(first)
+
+    assert ask(first).project_type == "nodejs"
+    # Každý repozitář má svůj první pokus.
+    with pytest.raises(AiOverloadedError):
+        ask(second)

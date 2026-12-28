@@ -6,7 +6,8 @@ pevně dané výsledky – testy tak nic nestojí a dopadnou pokaždé stejně.
 - typ projektu se pozná podle souborů v zadání: package.json s Reactem → React,
   package.json → Node.js, všechno ostatní → Python,
 - repozitář s názvem "ai-chyba-…" skončí danou chybou (viz FAKE_ERRORS), např.
-  "ai-chyba-odmitnuti".
+  "ai-chyba-odmitnuti",
+- "ai-chyba-poprve-…" selže jen napoprvé, opakovaná analýza téhož repozitáře se povede.
 """
 
 import json
@@ -46,6 +47,9 @@ FAKE_ERRORS: dict[str, Callable[[], AppError]] = {
     "neplatne": lambda: AiInvalidOutputError(FAKE_USAGE),
 }
 _ERROR_MARK = re.compile(rf"\bai-chyba-({'|'.join(FAKE_ERRORS)})\b", re.IGNORECASE)
+_FIRST_TIME_MARK = re.compile(r"\bai-chyba-poprve\b", re.IGNORECASE)
+# Zadání, která už jednou selhala (platí do restartu serveru).
+_failed_once: set[str] = set()
 _REACT_DEPENDENCY = re.compile(r'"react"\s*:')
 
 FAKE_RESULTS: dict[str, dict[str, Any]] = {
@@ -142,6 +146,9 @@ class FakeClaudeClient:
     def generate[T: BaseModel](self, *, system: str, prompt: str, schema: type[T]) -> AiResult[T]:
         if error := _ERROR_MARK.search(prompt):
             raise FAKE_ERRORS[error.group(1).lower()]()
+        if _FIRST_TIME_MARK.search(prompt) and prompt not in _failed_once:
+            _failed_once.add(prompt)
+            raise AiOverloadedError()
         # Výsledek projde stejnou kontrolou jako skutečná odpověď. Když se schéma změní a
         # ukázková data ne, testy hned spadnou.
         data = json.dumps(FAKE_RESULTS[fake_project_type(prompt)])

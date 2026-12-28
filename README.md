@@ -135,7 +135,7 @@ cd frontend && npm test && npm run lint && npm run typecheck
 cd frontend && npx playwright install chromium && npm run test:e2e
 ```
 
-End-to-end testy používají vlastní databázi `devshare_e2e`, falešný GitHub a falešné
+End-to-end testy používají vlastní databázi `devshare_e2e`, falešný GitHub, falešnou AI a falešné
 poskytovatele přihlášení, takže nepotřebují internet ani klíče. Stejné kontroly spouští
 GitHub Actions při každém pushi, jen skutečné spouštění v Dockeru se pouští ručně.
 
