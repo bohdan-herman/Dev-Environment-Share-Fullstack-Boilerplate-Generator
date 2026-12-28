@@ -45,7 +45,9 @@ class Summary(BaseModel):
 
 
 def make_settings(**values: Any) -> Settings:
-    return Settings(_env_file=None, anthropic_api_key=KEY, **values)
+    # CI běží s ENVIRONMENT=test, ve kterém se skutečná AI nikdy nepoužije.
+    defaults = {"environment": "development", "anthropic_api_key": KEY}
+    return Settings(_env_file=None, **(defaults | values))
 
 
 def ask(handler: Handler, **values: Any) -> AiResult[Summary]:
