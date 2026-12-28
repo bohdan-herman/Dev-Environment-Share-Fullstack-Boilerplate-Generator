@@ -1,6 +1,6 @@
 [project]
 name = "devshare-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "Backend aplikace Dev Environment Share + Fullstack Boilerplate Generator"
 requires-python = ">=3.12"
 dependencies = [

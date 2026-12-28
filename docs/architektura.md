@@ -23,13 +23,13 @@ flowchart LR
     FE -- "REST API /api (JSON)" --> BE[Backend<br/>FastAPI]
     BE --> DB[(PostgreSQL)]
     BE --> GH[GitHub API]
-    BE -.-> AI[Claude API]
+    BE --> AI[Claude API]
     BE -.-> ST[Stripe]
     BE -.-> DK[Docker<br/>izolované kontejnery]
 ```
 
-Plné čáry označují části hotové ve výstupu 1. Přerušované čáry jsou části dalších výstupů:
-Claude API ve výstupu 2, Stripe ve výstupu 3 a kontejnery na serveru ve výstupu 4.
+Plné čáry označují hotové části (výstupy 1 a 2). Přerušované čáry jsou části dalších výstupů:
+Stripe ve výstupu 3 a kontejnery na serveru ve výstupu 4.
 
 ## 2. Modulární monolit
 
@@ -46,9 +46,12 @@ Díky rozdělení do modulů zůstává kód přehledný a v budoucnu lze modul 
 | Modul | Odpovědnost | Výstup |
 |---|---|---|
 | `auth` | registrace, přihlášení, JWT tokeny, ochrana endpointů | 1 |
+| `oauth` | přihlášení přes GitHub a Google | 1 |
 | `users` | uživatelský účet a profil | 1 |
+| `github_account` | připojený GitHub: vlastní limit a repozitáře uživatele | 1 |
 | `projects` | přidání projektu odkazem, načtení metadat a struktury repozitáře | 1 |
 | `ai` | napojení na Claude API, analýza repozitáře, generování popisu a konfigurace | 2 |
+| `project_config` | aktuální popis a konfigurace projektu, ruční úpravy | 2 |
 | `runner` | balíček pro lokální spuštění (výstup 2), spuštění v kontejneru na serveru (výstup 4) | 2, 4 |
 | `feed` | veřejný feed, vyhledávání a filtry | 3 |
 | `social` | hodnocení a komentáře | 3 |
@@ -65,9 +68,12 @@ flowchart TB
     end
     subgraph modules[modules]
         AUTH[auth]
+        OAUTH[oauth]
         USERS[users]
+        GHA[github_account]
         PROJ[projects]
         AIM[ai]
+        CONF[project_config]
         RUN[runner]
         FEED[feed]
         SOC[social]
@@ -75,9 +81,12 @@ flowchart TB
         PAY[payments]
     end
     AUTH --> USERS
+    OAUTH --> USERS
+    GHA --> OAUTH
     PROJ --> USERS
     AIM --> PROJ
-    RUN --> PROJ
+    CONF --> AIM
+    RUN --> CONF
     FEED --> PROJ
     SOC --> PROJ
     PAY --> USERS
@@ -222,7 +231,7 @@ Uživatel může mít nejvýše `MAX_PROJECTS_PER_USER` projektů (výchozí 20)
 před voláním GitHubu (`403 project_limit_reached`); řádek uživatele se při tom zamkne, takže ani
 souběžná přidání limit nepřekročí. Aktuální stav vrací `GET /api/projects/quota`.
 
-### 3.7 AI analýza repozitáře (návrh, výstup 2)
+### 3.7 AI analýza repozitáře (výstup 2)
 
 Analýza vytvoří z uložené struktury a klíčových souborů český popis projektu a konfiguraci ke
 spuštění. Volání Claude API může trvat i desítky sekund, proto běží **na pozadí**: požadavek hned
@@ -298,16 +307,17 @@ v něm nemění:
   vlastní a použitelný (celý, bez tajných hodnot, s jasným spuštěním), převezme se jeho obsah,
 - databáze běží z oficiálních image s uživatelem, heslem i názvem `app` a služby na ně počkají,
 - porty jsou dostupné jen z počítače uživatele (`127.0.0.1`). Obsazený port jde změnit proměnnou
-  `HOST_PORT_<SLUŽBA>`,
+  `HOST_PORT_<SLUŽBA>`. Porty 5000 a 7000 na macOS používá systém, proto se nabídne sousední,
 - tajné proměnné mají v `.env.example` zástupnou hodnotu; klíče k cizím službám zůstávají prázdné
-  s poznámkou „DOPLŇTE“.
+  s poznámkou „DOPLŇTE“, nebo „Volitelné“, když se projekt spustí i bez nich.
 
 Délky, rozsahy a tvary hodnot hlídá server. Příliš dlouhé popisné texty zkrátí, neplatné údaje
 pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný port) odmítne.
 
-- **Vstup pro AI:** struktura a klíčové soubory uložené u projektu, seřazené podle důležitosti
-  a omezené velikostí (soubory dohromady 48 000 znaků, jeden nejvýše 12 000). Co se nevešlo,
-  se u analýzy ukáže.
+- **Vstup pro AI:** struktura a klíčové soubory uložené u projektu (README, závislosti, Dockerfile
+  a nakonec nejvýše čtyři soubory s kódem, např. `settings.py` nebo `server.js`). Jsou seřazené
+  podle důležitosti a omezené velikostí (dohromady 48 000 znaků, jeden nejvýše 12 000). Co se
+  nevešlo, se u analýzy ukáže.
 - **Rozpoznání typu:** ještě před AI server ze souborů sám určí typ projektu (Node.js, Python,
   React), jeho části u monorepa, správce balíčků, verzi jazyka, port a databáze. Slouží jako
   nápověda pro AI a ke kontrole jejího výsledku.
@@ -317,11 +327,12 @@ pro spuštění (příkaz na více řádcích, cesta mimo repozitář, neplatný
   upravenou konfiguraci nepřepíše. Úprava posílá `updated_at` verze, ze které vyšla; když se
   konfigurace mezitím změnila, vrátí API `409 config_changed`.
 - **Popis v detailu projektu:** `GET /api/projects/{id}` vrací aktuální popis (i ručně upravený)
-  a technologie z analýzy, ze které vznikl (`ai_summary`). U zveřejněného projektu je vidí každý přihlášený, ostatní
-  údaje analýzy jen autor.
+  a technologie z analýzy, ze které vznikl (`ai_summary`). U zveřejněného projektu je vidí každý
+  přihlášený, ostatní údaje analýzy jen autor.
 - **Běh na pozadí:** analýza běží ve vlastním vlákně backendu, nejvýše tři najednou, další čekají.
   Na každou drží proces zámek v PostgreSQL. Po pádu nebo restartu zámek zmizí a analýza se
   označí za přerušenou; analýzy jiného běžícího procesu to neovlivní.
+- **Časový limit:** `AI_TIMEOUT_SECONDS` platí pro celé čekání na Claude včetně opakovaných pokusů.
 - **Podporované typy:** Node.js, Python a React. U jiných vznikne popis a upozornění,
   že konfigurace ke spuštění pro ně zatím není.
 - **Zadání pro Claude** má verzi, která se ukládá u každé analýzy. Obsah repozitáře je v něm
@@ -374,7 +385,7 @@ Skripty `start` a `stop` skládá modul `runner` ze šablon
   shell nevykoná. Skript se nespustí, když je složka pro sestavení odkazem (symlink) jinam
   do počítače. Git neposílá uložené přihlašovací údaje.
 - **Po startu:** skript počká na první odpověď HTTP a vypíše adresu. Když kontejner hned
-  skončí s chybou, ukáže konec jeho výpisu.
+  skončí nebo aplikace odpovídá chybou serveru (HTTP 5xx), ukáže konec jejího výpisu.
 - **Ukončení:** `stop` odstraní kontejnery, data databáze ponechá.
 
 Celou cestu ověřuje test `pytest -m docker`: tři ukázkové projekty (Node.js, Python s PostgreSQL,
@@ -394,7 +405,7 @@ frontend/
   src/
     api/               klient pro volání backendu
     components/ui/     znovupoužitelné komponenty
-    features/          funkční celky (auth, projects)
+    features/          funkční celky (auth, projects, ai, config, run…)
     layouts/ pages/ routes/
 docs/                  technická dokumentace
 docker-compose.yml     PostgreSQL pro vývoj
@@ -428,8 +439,7 @@ docker-compose.yml     PostgreSQL pro vývoj
   ke spuštění; ruční úpravu server odmítne chybou `422 unsafe_config` se seznamem důvodů.
 - **Skripty** vkládají hodnoty z repozitáře (název, větev) vždy escapované.
 - **Zbytkové riziko:** kontrola omezuje kontejner, ne samotný cizí program. Uživatel proto před
-  stažením balíčku uvidí upozornění, že spouští cizí kód,
-  a musí ho potvrdit.
+  stažením balíčku uvidí upozornění, že spouští cizí kód, a musí ho potvrdit.
 
 ## 6. Výběr technologií
 

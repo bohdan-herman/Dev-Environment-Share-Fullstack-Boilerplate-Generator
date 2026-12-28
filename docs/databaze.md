@@ -238,7 +238,7 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 | `replaced_by_id` | `uuid` | FK → `refresh_tokens.id`, `ON DELETE SET NULL` | nástupce po rotaci |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas vydání |
 
-## 4. Tabulky výstupu 2 (návrh)
+## 4. Tabulky výstupu 2
 
 ### `analyses`
 
