@@ -3,8 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 /**
  * End-to-end testy – skutečný prohlížeč proti skutečnému backendu a databázi.
  *
- * Playwright sám spustí backend (s falešným GitHubem, falešnými poskytovateli přihlášení
- * a vlastní databází devshare_e2e) i frontend. Porty jsou zvolené tak, aby nekolidovaly
+ * Playwright sám spustí backend (s falešným GitHubem, falešnou AI, falešnými poskytovateli
+ * přihlášení a vlastní databází devshare_e2e) i frontend. Porty jsou zvolené tak, aby nekolidovaly
  * s běžným vývojem (8000/5173).
  * Spuštění: npm run test:e2e
  */
@@ -52,6 +52,9 @@ export default defineConfig({
         DATABASE_URL,
         ENVIRONMENT: 'test',
         GITHUB_FAKE: 'true',
+        // Falešná AI: testy nic nestojí a skutečný klíč z .env se nepoužije.
+        AI_FAKE: 'true',
+        ANTHROPIC_API_KEY: '',
         // Přihlášení přes GitHub/Google bez skutečných poskytovatelů (falešní poskytovatelé).
         OAUTH_FAKE: 'true',
         FRONTEND_URL: `http://localhost:${FRONTEND_PORT}`,

@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
-import type { ProjectSummary, TreeItem } from '../../api/projects'
-import { makeProject } from '../../test/projects'
+import type { AiState, MyProject, TreeItem } from '../../api/projects'
+import { makeMyProject } from '../../test/projects'
 import { FileTree } from './FileTree'
 import { ProjectCard, ProjectCardSkeletons } from './ProjectCard'
 import { buildTree } from './tree'
@@ -73,7 +73,7 @@ describe('FileTree', () => {
   })
 })
 
-function renderCard(project: ProjectSummary) {
+function renderCard(project: MyProject) {
   const router = createMemoryRouter(
     [
       {
@@ -92,7 +92,7 @@ function renderCard(project: ProjectSummary) {
 
 describe('ProjectCard', () => {
   it('zobrazí název jako odkaz, stav, popis, jazyk, licenci a hvězdy', () => {
-    const project = makeProject()
+    const project = makeMyProject()
     renderCard(project)
 
     expect(screen.getByRole('link', { name: 'fastapi/typer' })).toHaveAttribute(
@@ -107,7 +107,7 @@ describe('ProjectCard', () => {
   })
 
   it('při ovládání klávesnicí zvýrazní celou kartu', () => {
-    renderCard(makeProject())
+    renderCard(makeMyProject())
 
     // Odkaz nemá vlastní obrys, rámeček dostane karta (Tailwind has-[a:focus-visible]).
     expect(screen.getByRole('listitem').firstElementChild).toHaveClass(
@@ -116,7 +116,9 @@ describe('ProjectCard', () => {
   })
 
   it('bez popisu, jazyka a licence ukáže náhradní texty', () => {
-    renderCard(makeProject({ description: null, primary_language: null, license_spdx: null }))
+    renderCard(
+      makeMyProject('none', { description: null, primary_language: null, license_spdx: null }),
+    )
 
     expect(screen.getByText('Repozitář nemá popis.')).toBeInTheDocument()
     expect(screen.getByText('licence neuvedena')).toBeInTheDocument()
@@ -124,9 +126,22 @@ describe('ProjectCard', () => {
   })
 
   it('zveřejněný projekt má štítek Zveřejněný', () => {
-    renderCard(makeProject({ status: 'published' }))
+    renderCard(makeMyProject('none', { status: 'published' }))
 
     expect(screen.getByText('Zveřejněný')).toHaveClass('text-success')
+  })
+
+  it.each<[AiState, string, string]>([
+    ['none', 'Bez AI analýzy', 'text-fg-subtle'],
+    ['running', 'AI analýza probíhá…', 'text-link'],
+    ['failed', 'AI analýza se nepovedla', 'text-danger'],
+    ['not_runnable', 'Popis od AI, bez spuštění', 'text-fg-muted'],
+    ['outdated', 'Konfigurace pro jinou verzi kódu', 'text-fg-muted'],
+    ['ready', 'Připraveno ke spuštění', 'text-success'],
+  ])('stav analýzy %s popíše textem i barvou', (state, label, className) => {
+    renderCard(makeMyProject(state))
+
+    expect(screen.getByText(label)).toHaveClass(className)
   })
 
   it('zástupné karty ohlásí načítání', () => {

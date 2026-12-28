@@ -23,7 +23,12 @@ const TERMINAL_LINES: Array<{ mark: string; tone: string; label: string; value: 
     label: 'Klíčové soubory',
     value: 'README.md · requirements.txt · Dockerfile',
   },
-  { mark: '◌', tone: 'text-link', label: 'AI konfigurace', value: 'připravujeme' },
+  {
+    mark: '✓',
+    tone: 'text-success',
+    label: 'AI konfigurace',
+    value: 'docker-compose.yml · .env.example',
+  },
 ]
 
 /** Nadpis úvodu po řádcích – prostřední řádek má barevný přechod. */
@@ -77,8 +82,8 @@ function Hero() {
             className="max-w-2xl text-[2rem] leading-[1.05] font-bold min-[400px]:text-4xl sm:text-5xl lg:text-6xl"
           />
           <Reveal as="p" delay={0.16} className="text-fg-muted max-w-xl text-lg">
-            Vložte odkaz na repozitář a připravíme vše potřebné ke spuštění. Ověřená vývojová
-            prostředí sdílíte s ostatními vývojáři na jednom místě.
+            Vložte odkaz na repozitář. Umělá inteligence ho popíše a připraví konfiguraci, se kterou
+            ho spustíte v Dockeru.
           </Reveal>
           <Reveal
             delay={0.24}
@@ -112,7 +117,7 @@ function TerminalPreview() {
       </div>
       <Stagger inView className="flex flex-col gap-2.5 p-5 font-mono text-[13px] leading-relaxed">
         <StaggerItem className="text-fg">
-          <span className="text-accent">→</span> github.com/demo/fastapi-todo
+          <span className="text-link">→</span> github.com/demo/fastapi-todo
         </StaggerItem>
         {TERMINAL_LINES.map((line) => (
           <StaggerItem key={line.label} className="flex flex-wrap gap-x-2">
@@ -122,7 +127,7 @@ function TerminalPreview() {
           </StaggerItem>
         ))}
         <StaggerItem className="text-fg-subtle">
-          <span className="text-accent">$</span>{' '}
+          <span className="text-link">$</span>{' '}
           <span className="bg-fg-muted animate-caret inline-block h-4 w-2 align-middle" />
         </StaggerItem>
       </Stagger>
@@ -135,12 +140,13 @@ function PreviewSection() {
     <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-12 sm:py-16 md:grid-cols-2 lg:gap-10">
       <Reveal inView className="flex flex-col gap-4">
         <p className="text-link text-sm font-semibold tracking-wide uppercase">
-          Od odkazu k přehledu
+          Od odkazu ke konfiguraci
         </p>
         <h2 className="text-3xl font-bold sm:text-4xl">Repozitář přečteme za vás</h2>
         <p className="text-fg-muted text-lg">
           Po vložení odkazu aplikace ověří, že repozitář existuje a je veřejný, načte jeho popis,
-          licenci a strukturu a uloží soubory, ze kterých umělá inteligence připraví konfiguraci.
+          licenci a strukturu a uloží klíčové soubory. Z nich pak umělá inteligence připraví popis
+          projektu a konfiguraci pro Docker.
         </p>
       </Reveal>
       <Reveal inView delay={0.1} data-flow-stop="right">

@@ -1,0 +1,84 @@
+=== docker-compose.yml ===
+name: devshare-jan_ukazka
+services:
+  api:
+    build:
+      context: ./repo
+      dockerfile: ../Dockerfile.api
+    env_file:
+    - path: .env
+      required: false
+    init: true
+    restart: 'no'
+    security_opt:
+    - no-new-privileges:true
+    environment:
+      PORT: '8000'
+    ports:
+    - 127.0.0.1:${HOST_PORT_API:-8000}:8000
+    depends_on:
+      postgresql:
+        condition: service_healthy
+  web:
+    build:
+      context: ./repo
+      dockerfile: ../Dockerfile.web
+    env_file:
+    - path: .env
+      required: false
+    init: true
+    restart: 'no'
+    security_opt:
+    - no-new-privileges:true
+    environment:
+      PORT: '5173'
+    ports:
+    - 127.0.0.1:${HOST_PORT_WEB:-5173}:5173
+    depends_on:
+      postgresql:
+        condition: service_healthy
+  postgresql:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    volumes:
+    - postgresql-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -h 127.0.0.1 -U app
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+volumes:
+  postgresql-data: {}
+
+=== Dockerfile.api ===
+FROM python:3.12-slim
+WORKDIR /app
+COPY . .
+WORKDIR /app/backend
+RUN pip install -r requirements.txt
+EXPOSE 8000
+CMD uvicorn app.main:app --host 0.0.0.0
+
+=== Dockerfile.web ===
+FROM node:24-alpine
+WORKDIR /app
+COPY . .
+WORKDIR /app/frontend
+RUN npm ci
+EXPOSE 5173
+CMD npm run dev -- --host 0.0.0.0
+
+=== .env.example ===
+# Nastavení projektu pro místní spuštění.
+
+# Adresa databáze.
+DATABASE_URL=postgresql://app:app@postgresql:5432/app
+
+# Podpis tokenů.
+JWT_SECRET=jen-pro-mistni-spusteni-zmente-me

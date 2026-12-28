@@ -1,5 +1,6 @@
 /** Volání endpointů projektů (/api/projects). */
 
+import type { AiSummary } from './ai'
 import { apiFetch } from './client'
 
 export type ProjectStatus = 'draft' | 'published'
@@ -18,6 +19,14 @@ export interface ProjectSummary {
   status: ProjectStatus
   created_at: string
   updated_at: string
+}
+
+/** Stav AI analýzy: `not_runnable` = je jen popis, `outdated` = konfigurace pro jiný commit. */
+export type AiState = 'none' | 'running' | 'failed' | 'not_runnable' | 'outdated' | 'ready'
+
+/** Vlastní projekt v seznamu. */
+export interface MyProject extends ProjectSummary {
+  ai_state: AiState
 }
 
 export interface TreeItem {
@@ -52,14 +61,16 @@ export interface ProjectDetail extends ProjectSummary {
   file_tree: TreeItem[]
   key_files: KeyFileInfo[]
   tree_truncated: boolean
+  /** Výsledek poslední úspěšné AI analýzy (null = projekt se ještě neanalyzoval). */
+  ai_summary: AiSummary | null
 }
 
 export function createProject(repoUrl: string): Promise<ProjectDetail> {
   return apiFetch<ProjectDetail>('/api/projects', { method: 'POST', body: { repo_url: repoUrl } })
 }
 
-export function listMyProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
-  return apiFetch<ProjectSummary[]>('/api/projects/mine', { signal })
+export function listMyProjects(signal?: AbortSignal): Promise<MyProject[]> {
+  return apiFetch<MyProject[]>('/api/projects/mine', { signal })
 }
 
 export function getProject(id: string, signal?: AbortSignal): Promise<ProjectDetail> {

@@ -2,6 +2,51 @@
 
 Přehled změn podle výstupů projektu. Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/).
 
+## [0.2.0] – 3. 1. 2027 – Výstup 2: AI jádro
+
+### Napojení na Claude API
+
+- Modul `ai` s oficiální knihovnou `anthropic`: odpověď podle pevného schématu, opakování
+  a časový limit, české zprávy pro všechny chyby. Bez klíče zbytek aplikace běží dál.
+- Analýza běží na pozadí a uloží použitý model, verzi zadání i spotřebu tokenů. Po restartu
+  serveru se přerušená analýza označí a jde spustit znovu.
+- Limit 5 analýz za měsíc na uživatele, neúspěšné se nepočítají.
+- Tajné hodnoty v souborech se před odesláním zamaskují; obsah repozitáře se bere jako data,
+  ne jako pokyny.
+
+### Generování popisu a konfigurace
+
+- Rozpoznání projektů v Node.js, Pythonu a Reactu včetně monorepa, správce balíčků a databází.
+- Český popis, technologie, upozornění a míra jistoty; kontrola odpovědi proti souborům projektu.
+- `Dockerfile`, `docker-compose.yml` a `.env.example` ze šablon serveru, s PostgreSQL, MySQL,
+  MongoDB a Redisem. Použitelný vlastní Dockerfile projektu se převezme.
+- Bezpečnostní kontrola konfigurace: povolené jen známé image a nastavení, bez přístupu
+  k souborům, síti a proměnným počítače.
+- Ruční úprava popisu i souborů, návrat k verzi od AI, upozornění na konfiguraci pro starší commit.
+
+### Lokální spuštění
+
+- Balíček ZIP s konfigurací, návodem a skripty `start` a `stop` pro macOS, Linux a Windows.
+- Skript zkontroluje Git, Docker a volné porty, stáhne uložený commit, spustí projekt
+  a vypíše jeho adresu. Opakované spuštění zachová nastavení i data.
+
+### Rozhraní
+
+- Panely AI analýza, Popis a konfigurace a Spustit lokálně v detailu projektu.
+- Stav AI na kartách projektů, úvodní stránka s novými funkcemi.
+
+### Databáze
+
+- Migrace `0008` (tabulka `analyses`) a `0009` (tabulka `project_configs`).
+
+### Kvalita
+
+- 1608 testů backendu, 401 testů frontendu, 6 end-to-end scénářů s falešnou AI.
+- Skutečné sestavení a spuštění tří ukázkových projektů v Dockeru (`pytest -m docker`).
+- Pět skutečných veřejných projektů spuštěných bez ručních úprav
+  ([docs/overeni-spusteni.md](docs/overeni-spusteni.md)).
+- Ukázková data s hotovou analýzou.
+
 ## [0.1.0] – 6. 12. 2026 – Výstup 1: základ aplikace
 
 ### Návrh architektury a databáze

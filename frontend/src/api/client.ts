@@ -110,30 +110,39 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 // Probíhající obnovení – souběžné požadavky s 401 počkají na jedno společné obnovení.
 let refreshInProgress: Promise<boolean> | null = null
 
-/** Získá nový access token z refresh cookie. Vrací true, pokud se to podařilo. */
+/**
+ * Získá nový access token z refresh cookie. Vrací false, když přihlášení vypršelo.
+ *
+ * Výpadek sítě nebo serveru vyhodí ApiError: přihlášení nejspíš platí dál, a uživatel by
+ * kvůli odhlášení přišel o rozepsanou práci.
+ */
 export function refreshAccessToken(): Promise<boolean> {
-  refreshInProgress ??= (async () => {
-    try {
-      const response = await send(REFRESH_PATH, { method: 'POST', auth: false })
-      if (!response.ok) {
-        setAccessToken(null)
-        return false
-      }
-      const data = (await response.json()) as TokenResponse
-      setAccessToken(data.access_token)
-      return true
-    } catch {
+  refreshInProgress ??= oneTabAtATime(async () => {
+    const response = await send(REFRESH_PATH, { method: 'POST', auth: false })
+    if (response.status === 401) {
       setAccessToken(null)
       return false
-    } finally {
-      refreshInProgress = null
     }
-  })()
+    if (!response.ok) throw await parseError(response)
+    const data = (await response.json()) as TokenResponse
+    setAccessToken(data.access_token)
+    return true
+  }).finally(() => {
+    refreshInProgress = null
+  })
   return refreshInProgress
 }
 
-/** Zavolá API a vrátí data z odpovědi. Při chybě vyhodí ApiError. */
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/**
+ * Refresh token platí jen na jedno použití. Kdyby ho dvě karty poslaly najednou, server by
+ * to považoval za krádež a uživatele odhlásil.
+ */
+async function oneTabAtATime<T>(action: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('obnoveni-prihlaseni', action) : action()
+}
+
+/** Požadavek s obnovením přihlášení. Při chybě vyhodí ApiError. */
+async function request(path: string, options: RequestOptions): Promise<Response> {
   let response = await send(path, options)
 
   if (response.status === 401 && options.auth !== false) {
@@ -145,6 +154,20 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   }
 
   if (!response.ok) throw await parseError(response)
+  return response
+}
+
+/** Zavolá API a vrátí data z odpovědi. Při chybě vyhodí ApiError. */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await request(path, options)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+/**
+ * Stáhne soubor z API. Obyčejný odkaz nestačí, protože požadavek potřebuje přihlášení
+ * v hlavičce.
+ */
+export async function apiDownload(path: string): Promise<Blob> {
+  return (await request(path, {})).blob()
 }

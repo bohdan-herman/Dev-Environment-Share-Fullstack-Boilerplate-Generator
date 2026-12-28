@@ -1,4 +1,4 @@
-import { useCallback, useState, type JSX, type ReactNode, type SVGProps } from 'react'
+import { useCallback, useRef, useState, type JSX, type ReactNode, type SVGProps } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError } from '../api/client'
@@ -22,7 +22,9 @@ import { Card } from '../components/ui/Card'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Skeleton } from '../components/ui/Skeleton'
+import { AiPanel } from '../features/ai/AiPanel'
 import { useAuth } from '../features/auth/useAuth'
+import { ConfigSection } from '../features/config/ConfigSection'
 import { cn } from '../lib/cn'
 import { formErrorMessage } from '../features/auth/validation'
 import { CodeVersion } from '../features/projects/CodeVersion'
@@ -124,14 +126,28 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
 
   // Server projekt automaticky aktualizuje (s připojeným GitHubem každé 2 minuty) –
   // stránka si nová data jednou za minutu načte sama, nový commit se ukáže bez obnovení.
+  const [stale, setStale] = useState(false)
+  const lastRequest = useRef(0)
   const refresh = useCallback(() => {
+    const request = ++lastRequest.current
     getProject(project.id)
-      .then(setProject)
+      .then((fresh) => {
+        // Opožděná starší odpověď nesmí přepsat novější data.
+        if (request !== lastRequest.current) return
+        setProject(fresh)
+        setStale(false)
+      })
       .catch(() => {
         // Výpadek sítě nevadí – zkusí se to při dalším tiknutí.
       })
   }, [project.id])
-  usePolling(refresh, 60_000, project.next_sync_at !== null)
+  // Po analýze nebo obnovení konfigurace jsou data na stránce určitě stará. Dokud se
+  // nenačtou nová, zkouší se to častěji, i když se projekt automaticky neaktualizuje.
+  const reload = useCallback(() => {
+    setStale(true)
+    refresh()
+  }, [refresh])
+  usePolling(refresh, stale ? 5_000 : 60_000, stale || project.next_sync_at !== null)
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -157,7 +173,7 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
   }
 
   return (
-    <article className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+    <article className="flex flex-col gap-4">
       <Reveal as="div">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
@@ -218,9 +234,26 @@ function ProjectView({ project: loaded }: { project: ProjectDetail }) {
         </section>
       </Reveal>
 
-      {/* Na širokých obrazovkách vyplní zbytek okna; panely se posouvají uvnitř.
+      {isOwner && (
+        <Reveal delay={0.08}>
+          <AiPanel project={project} onAnalysed={reload} />
+        </Reveal>
+      )}
+
+      {project.ai_summary && (
+        <Reveal delay={0.09}>
+          <ConfigSection
+            project={project}
+            summary={project.ai_summary}
+            canEdit={isOwner}
+            onRestored={reload}
+          />
+        </Reveal>
+      )}
+
+      {/* Na širokých obrazovkách vyplní zbytek okna (nejméně 28 rem); panely se posouvají uvnitř.
           Na tabletu stojí verze kódu a klíčové soubory vedle sebe, struktura pod nimi. */}
-      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-24rem)] lg:min-h-112 lg:grid-cols-12">
         <div className="grid min-h-0 min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-5 lg:flex lg:flex-col">
           {/* Nad ostatními panely – seznam větví z karty se překrývá přes panel pod ní. */}
           <Reveal delay={0.1} className="relative z-20">
@@ -298,10 +331,9 @@ export function ProjectDetailPage() {
   const notFound = error instanceof ApiError && (error.status === 404 || error.status === 422)
 
   return (
-    // Na širokých obrazovkách zabere dashboard přesně výšku okna pod hlavičkou.
-    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 lg:h-[calc(100dvh-4rem)]">
+    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5">
       <nav className="text-sm">
-        <Link to="/projects" className="text-link hover:underline">
+        <Link to="/projects" className="text-link -my-1 inline-block py-1 hover:underline">
           ← Moje projekty
         </Link>
       </nav>

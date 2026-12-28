@@ -165,7 +165,11 @@ def test_create_project_returns_201_with_detail(api: TestClient, jan: User) -> N
         "README.md",
         "requirements.txt",
     ]
-    assert [item["path"] for item in body["key_files"]] == ["README.md", "requirements.txt"]
+    assert [item["path"] for item in body["key_files"]] == [
+        "README.md",
+        "requirements.txt",
+        "app.py",
+    ]
 
 
 def test_key_file_content_is_stored_but_not_returned(

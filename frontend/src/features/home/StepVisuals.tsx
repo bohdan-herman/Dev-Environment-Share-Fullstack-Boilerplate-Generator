@@ -139,8 +139,8 @@ export function LinkVisual({ playing }: StepVisualProps) {
           animate={{ scale: 1 }}
           transition={{ type: 'spring', bounce: 0.5, duration: 0.4 }}
           className={cn(
-            'text-on-primary mt-3 flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium',
-            phase === 2 ? 'bg-success' : 'bg-primary',
+            'mt-3 flex h-9 items-center justify-center gap-2 rounded-lg text-sm font-medium',
+            phase === 2 ? 'bg-success-bg text-success' : 'bg-primary text-on-primary',
           )}
         >
           {phase === 0 && 'Přidat projekt'}
@@ -209,43 +209,48 @@ const VALUE = 'text-fg'
 const LITERAL = 'text-success'
 
 const CONFIG_LINES: Token[][] = [
-  [['# devshare.yml – vygenerováno AI', PUNCT]],
-  [
-    ['runtime', KEY],
-    [': ', PUNCT],
-    ['python 3.12', LITERAL],
-  ],
-  [
-    ['install', KEY],
-    [': ', PUNCT],
-    ['pip install -r requirements.txt', VALUE],
-  ],
   [
     ['services', KEY],
     [':', PUNCT],
   ],
   [
-    ['  - ', PUNCT],
-    ['postgres:16', LITERAL],
-  ],
-  [
-    ['env', KEY],
+    ['  api', KEY],
     [':', PUNCT],
   ],
   [
-    ['  DATABASE_URL', 'text-accent'],
+    ['    build', KEY],
     [': ', PUNCT],
-    ['postgresql://db/app', VALUE],
+    ['./repo', VALUE],
   ],
   [
-    ['run', KEY],
+    ['    env_file', KEY],
     [': ', PUNCT],
-    ['uvicorn app.main:app --reload', VALUE],
+    ['.env', VALUE],
   ],
   [
-    ['port', KEY],
+    ['    ports', KEY],
+    [':', PUNCT],
+  ],
+  [
+    ['      - ', PUNCT],
+    ['127.0.0.1:8000:8000', LITERAL],
+  ],
+  [
+    ['    depends_on', KEY],
+    [':', PUNCT],
+  ],
+  [
+    ['      - ', PUNCT],
+    ['postgresql', LITERAL],
+  ],
+  [
+    ['  postgresql', KEY],
+    [':', PUNCT],
+  ],
+  [
+    ['    image', KEY],
     [': ', PUNCT],
-    ['8000', LITERAL],
+    ['postgres:17-alpine', LITERAL],
   ],
 ]
 
@@ -315,7 +320,7 @@ export function AiVisual({ playing }: StepVisualProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <Window title="devshare.yml">
+            <Window title="docker-compose.yml">
               <div className="flex flex-col gap-0.5 font-mono text-[12px] leading-relaxed">
                 {CONFIG_LINES.map((line, index) => (
                   <motion.div
@@ -350,9 +355,10 @@ export function AiVisual({ playing }: StepVisualProps) {
 /* ---------------------------------------------------------------- Krok 3 */
 
 const RUN_PHASES = [1400, 2600, 4400] as const
-const PEOPLE = ['JN', 'MK', 'TS']
+const RUN_COMMAND = 'sh start.sh'
+const APP_URL = 'http://localhost:8000'
 
-/** Krok 3: projekt se jedním příkazem spustí a ověřené prostředí se sdílí s ostatními. */
+/** Krok 3: skript ze staženého balíčku stáhne projekt, spustí ho a ukáže jeho adresu. */
 export function RunVisual({ playing }: StepVisualProps) {
   const { phase, cycle } = useLoop(RUN_PHASES, playing)
 
@@ -361,16 +367,12 @@ export function RunVisual({ playing }: StepVisualProps) {
       <Window title="terminál">
         <div className="flex min-h-[132px] flex-col gap-1.5 font-mono text-[12px]">
           <div>
-            <span className="text-accent">$ </span>
-            {phase === 0 ? (
-              <TypedText key={cycle} text="devshare run" speed={80} />
-            ) : (
-              'devshare run'
-            )}
+            <span className="text-link">$ </span>
+            {phase === 0 ? <TypedText key={cycle} text={RUN_COMMAND} speed={80} /> : RUN_COMMAND}
           </div>
           {phase >= 1 && (
             <motion.div key={`install-${cycle}`} {...appear(0, 4)} className="flex flex-col gap-1">
-              <span className="text-fg-muted">→ Instaluji závislosti…</span>
+              <span className="text-fg-muted">Stahuji a sestavuji demo/fastapi-todo…</span>
               <div className="bg-surface h-1.5 overflow-hidden rounded-full">
                 <motion.div
                   initial={{ width: phase === 1 ? '0%' : '100%' }}
@@ -384,13 +386,13 @@ export function RunVisual({ playing }: StepVisualProps) {
           {phase === 2 && (
             <>
               <motion.span key={`a-${cycle}`} {...appear(0, 4)} className="text-success">
-                ✓ Závislosti nainstalovány (24 balíčků)
+                ✓ postgresql běží
               </motion.span>
               <motion.span key={`b-${cycle}`} {...appear(0.25, 4)} className="text-success">
-                ✓ Databáze postgres:16 běží
+                ✓ api běží
               </motion.span>
               <motion.span key={`c-${cycle}`} {...appear(0.5, 4)} className="text-fg">
-                ✓ Aplikace běží na <span className="text-link">http://localhost:8000</span>
+                Projekt běží: <span className="text-link">{APP_URL}</span>
               </motion.span>
             </>
           )}
@@ -407,21 +409,9 @@ export function RunVisual({ playing }: StepVisualProps) {
             transition={{ delay: 0.8, duration: 0.45, ease: EASE_OUT }}
             className="border-border bg-surface-raised flex items-center justify-between gap-3 rounded-xl border p-4"
           >
-            <div className="flex items-center gap-3">
-              <div className="flex -space-x-2">
-                {PEOPLE.map((initials) => (
-                  <span
-                    key={initials}
-                    className="from-primary to-accent text-on-primary border-surface-raised grid size-8 place-items-center rounded-full border-2 bg-gradient-to-br text-[10px] font-bold"
-                  >
-                    {initials}
-                  </span>
-                ))}
-              </div>
-              <div className="flex flex-col">
-                <span className="text-sm font-semibold">Sdíleno ve feedu</span>
-                <span className="text-fg-subtle text-xs">★ 12 · 3 komentáře</span>
-              </div>
+            <div className="flex min-w-0 flex-col">
+              <span className="text-sm font-semibold">demo/fastapi-todo</span>
+              <span className="text-fg-subtle font-mono text-xs break-all">{APP_URL}</span>
             </div>
             <span className="text-success bg-success-bg inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium">
               <span className="bg-success animate-pulse-dot size-1.5 rounded-full" />

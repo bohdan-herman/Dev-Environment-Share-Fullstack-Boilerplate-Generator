@@ -1,6 +1,6 @@
 [project]
 name = "devshare-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "Backend aplikace Dev Environment Share + Fullstack Boilerplate Generator"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,6 +15,11 @@ dependencies = [
     "pyjwt>=2.10",
     "httpx>=0.28",
     "cryptography>=44.0",
+    "anthropic>=2.25,<3",
+    # Síťová vrstva anthropic SDK (časový limit odpovědi, náhrada sítě v testech).
+    "httpx2>=2.18,<3",
+    # Čtení a zápis docker-compose.yml.
+    "pyyaml>=6.0.2",
 ]
 
 [project.optional-dependencies]
@@ -27,7 +32,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra"
+# Testy označené docker opravdu spouštějí projekty, pouští se zvlášť: pytest -m docker
+addopts = "-ra --strict-markers -m 'not docker'"
+markers = ["docker: spustí ukázkové projekty v Dockeru (potřebuje Docker a internet)"]
 
 [tool.ruff]
 line-length = 100

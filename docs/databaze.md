@@ -18,7 +18,9 @@ erDiagram
     users ||--o{ comments : "píše"
     users ||--o| subscriptions : "platí"
     users ||--o{ runs : "spouští"
-    projects ||--o{ analyses : "má"
+    projects |o--o{ analyses : "má"
+    projects ||--o| project_configs : "má"
+    analyses |o--o| project_configs : "vytvořila"
     projects ||--o{ ratings : "má"
     projects ||--o{ comments : "má"
     projects ||--o{ runs : "má"
@@ -80,13 +82,30 @@ erDiagram
     }
     analyses {
         uuid id PK
-        uuid project_id FK
+        uuid project_id FK "null = projekt byl smazán"
         uuid user_id FK
+        varchar status "pending / running / succeeded / failed"
+        varchar commit_sha "commit, ze kterého analýza vznikla"
         varchar model
-        text generated_description
-        jsonb generated_config
-        int tokens_used
+        varchar prompt_version
+        jsonb result "popis a údaje pro konfiguraci"
+        varchar error_code
+        int input_tokens
+        int output_tokens
         timestamptz created_at
+        timestamptz started_at
+        timestamptz finished_at
+    }
+    project_configs {
+        uuid id PK
+        uuid project_id FK, UK
+        uuid analysis_id FK "analýza, ze které vznikla"
+        varchar commit_sha
+        text description
+        jsonb files "Dockerfile, docker-compose.yml…"
+        boolean is_edited "autor ji ručně upravil"
+        timestamptz created_at
+        timestamptz updated_at
     }
     ratings {
         uuid user_id PK, FK
@@ -127,7 +146,8 @@ erDiagram
 | `users` | uživatelské účty | 1 | 6 |
 | `projects` | projekty přidané odkazem na repozitář | 1 | 6 (základ), 20 (metadata, migrace 0003) |
 | `refresh_tokens` | refresh tokeny pro obnovení přihlášení | 1 | 14 (migrace 0002) |
-| `analyses` | výsledky AI analýzy – popis a konfigurace, počítají se do měsíčního limitu | 2 | – |
+| `analyses` | běh a výsledek AI analýzy, počítají se do měsíčního limitu | 2 | 5 (migrace 0008) |
+| `project_configs` | aktuální popis a konfigurace projektu, včetně ručních úprav | 2 | 15 (migrace 0009) |
 | `ratings` | hodnocení projektu 1–5 hvězdičkami | 3 | – |
 | `comments` | komentáře k projektům | 3 | – |
 | `subscriptions` | předplatné přes Stripe | 3 | – |
@@ -218,7 +238,50 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 | `replaced_by_id` | `uuid` | FK → `refresh_tokens.id`, `ON DELETE SET NULL` | nástupce po rotaci |
 | `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas vydání |
 
-## 4. Rozhodnutí
+## 4. Tabulky výstupu 2
+
+### `analyses`
+
+| Sloupec | Typ | Omezení | Popis |
+|---|---|---|---|
+| `id` | `uuid` | PK | identifikátor analýzy |
+| `project_id` | `uuid` | FK → `projects.id`, `ON DELETE SET NULL`, index | projekt; `NULL` = už smazaný |
+| `user_id` | `uuid` | NOT NULL, FK → `users.id`, `ON DELETE CASCADE` | kdo analýzu spustil |
+| `status` | `varchar(20)` | NOT NULL, výchozí `pending`, `CHECK` na čtyři stavy | `pending`, `running`, `succeeded`, `failed` |
+| `commit_sha` | `varchar(40)` | | commit, ze kterého analýza vznikla |
+| `model` | `varchar(100)` | NOT NULL | použitý model Claude |
+| `prompt_version` | `varchar(20)` | NOT NULL | verze promptu (pro porovnání výsledků) |
+| `result` | `jsonb` | `CHECK`: vyplněný právě u `succeeded` | popis a údaje pro konfiguraci |
+| `error_code` | `varchar(50)` | `CHECK`: vyplněný právě u `failed` | důvod neúspěchu, např. `ai_timeout` |
+| `input_tokens` | `integer` | NOT NULL, výchozí `0`, `CHECK (>= 0)` | spotřeba na vstupu |
+| `output_tokens` | `integer` | NOT NULL, výchozí `0`, `CHECK (>= 0)` | spotřeba na výstupu |
+| `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas požadavku |
+| `started_at` | `timestamptz` | | začátek zpracování |
+| `finished_at` | `timestamptz` | `CHECK`: vyplněný právě u `succeeded` a `failed` | konec zpracování |
+
+Index na (`user_id`, `created_at`) slouží k počítání měsíčního limitu.
+
+### `project_configs`
+
+| Sloupec | Typ | Omezení | Popis |
+|---|---|---|---|
+| `id` | `uuid` | PK | identifikátor |
+| `project_id` | `uuid` | NOT NULL, unikátní, FK → `projects.id`, `ON DELETE CASCADE` | projekt (nejvýše jedna konfigurace) |
+| `analysis_id` | `uuid` | FK → `analyses.id`, `ON DELETE SET NULL` | analýza, ze které konfigurace vznikla |
+| `commit_sha` | `varchar(40)` | | commit, pro který konfigurace platí |
+| `description` | `text` | NOT NULL | popis projektu v češtině |
+| `files` | `jsonb` | NOT NULL, výchozí `[]` | soubory konfigurace, prázdné = projekt nejde spustit |
+| `is_edited` | `boolean` | NOT NULL, výchozí `false` | autor konfiguraci ručně upravil |
+| `created_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas vytvoření |
+| `updated_at` | `timestamptz` | NOT NULL, výchozí `now()` | čas poslední změny |
+
+Tvar položek v `files`:
+
+```json
+{"path": "docker-compose.yml", "content": "services:\n  app:\n    build: .\n"}
+```
+
+## 5. Rozhodnutí
 
 - **UUID jako primární klíč** – identifikátory v adresách (`/projects/{id}`) nejdou uhodnout
   postupným zvyšováním čísla.
@@ -232,9 +295,16 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 - **Jednotné pojmenování omezení** (`pk_`, `fk_`, `uq_`, `ix_`) – nastavené v `Base.metadata`,
   migrace jsou díky tomu předvídatelné.
 - **Limit analýz** se nepočítá zvláštním sloupcem – počet záznamů v `analyses` za aktuální měsíc
-  se porovná s limitem podle předplatného (5 zdarma, 25 s předplatným).
+  se porovná s limitem (5 zdarma, od výstupu 3 25 s předplatným). Neúspěšné analýzy se nepočítají.
+- **Smazání projektu analýzy nesmaže** (`ON DELETE SET NULL`) – jinak by šlo limit obejít smazáním
+  a novým přidáním projektu. Se smazáním účtu zmizí i analýzy.
+- **Jedna běžící analýza na projekt** – hlídá ji částečný unikátní index na `project_id` pro stavy
+  `pending` a `running`, takže ji neobejdou ani souběžné požadavky.
+- **Výsledek AI a konfigurace jsou oddělené** – `analyses.result` se nemění, ruční úpravy jdou do
+  `project_configs`. Autor se tak může vždy vrátit k verzi od AI. Nová analýza ručně upravenou
+  konfiguraci (`is_edited`) nepřepíše.
 
-## 5. Migrace
+## 6. Migrace
 
 | Migrace | Obsah |
 |---|---|
@@ -245,6 +315,8 @@ Unikátní dvojice (`provider`, `provider_user_id`). Uživatel vytvořený přes
 | `0005` | chyba poslední automatické aktualizace |
 | `0006` | přihlášení přes OAuth: tabulka `oauth_accounts`, účty bez hesla |
 | `0007` | připojený GitHub: zašifrovaný token u propojeného účtu |
+| `0008` | AI analýzy: tabulka `analyses` |
+| `0009` | konfigurace projektu: tabulka `project_configs` |
 
 ```bash
 cd backend

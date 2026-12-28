@@ -104,6 +104,7 @@ dojezd `EASE_OUT` a nikdy neblokují ovládání.
 | Hlavní tlačítko | záře pod tlačítkem, při najetí přes něj přejede odlesk, stisk tlačítko zmenší | `buttonClasses` |
 | Hlavička | nahoře průhledná, po odrolování poloprůhledná s rozostřením | `Header` |
 | Navigace | podklad aktivní položky se plynule přesune | `Header` |
+| Průběh AI analýzy | barevný úsek přejíždí přes lištu, dokud analýza neskončí | `AiPanel` |
 | Přepínač režimu | ikona slunce/měsíce se otočí | `ThemeToggle` |
 | Pozadí úvodu a přihlášení | mřížka a pomalu plující barevné záře | `Backdrop` |
 
@@ -134,6 +135,7 @@ celý najednou, ukázky kroků ukážou rovnou výsledek a spojovací čára je 
 |---|---|---|
 | `Button` | primární, sekundární, nebezpečná; velikosti sm/md; `loading`, `disabled` | 24 |
 | `Input` / `FormField` | popisek, nápověda, chyba (`aria-invalid`, `aria-describedby`) | 24 |
+| `Textarea` | víceřádkové pole, vzhled a chyba jako `Input` | výstup 2, 17 |
 | `Card` | ohraničená plocha, volitelně odkaz | 24 |
 | `Alert` | chyba, úspěch, informace (`role="alert"` / `status`) | 24 |
 | `Spinner` | načítání s textem pro čtečky | 24 |
@@ -177,7 +179,7 @@ Mobil: navigace se schová do tlačítka ☰, které otevře menu pod hlavičkou
 │  01 Vložte odkaz               │  ┌ ukázka aktivního kroku ─┐ │  kroky se objevují
 │  (při rolování další kroky)    │  │ (zůstává na místě)      │ │  při rolování
 │  02 AI připraví konfiguraci    │  └─────────────────────────┘ │
-│  03 Spusťte a sdílejte         │                              │
+│  03 Spusťte u sebe             │                              │
 └──────────────────────────────────────────────────────────────┘
 Bloky spojuje čára s uzly, která se při rolování vykresluje (jen široké obrazovky).
 Mobil: vše pod sebou, ukázka každého kroku je přímo pod jeho textem.
@@ -233,12 +235,18 @@ Projekty: 4 z 20  ▰▰▱▱▱▱
 │ fastapi/typer               │ │ octocat/Hello-World         │
 │ Typer, build great CLIs…    │ │ My first repository…        │
 │ [Python] [MIT]   ★ 20 511   │ │ [licence neuvedena] ★ 4 073 │
+│ ✦ Připraveno ke spuštění    │ │ ✦ Bez AI analýzy            │
 └─────────────────────────────┘ └─────────────────────────────┘
 Prázdný stav: ilustrace + „Zatím nemáte žádný projekt“ + [ Přidat první projekt ]
 Načítání: tři šedé zástupné karty (skeleton).
 ```
 
-### 7.6 Detail projektu (dashboard na jednu obrazovku)
+Spodní řádek karty říká, jak je na tom AI analýza: **Bez AI analýzy**, **AI analýza probíhá…**,
+**AI analýza se nepovedla**, **Popis od AI, bez spuštění**, **Konfigurace pro jinou verzi kódu**
+nebo **Připraveno ke spuštění**. Dokud některá analýza běží, seznam se obnovuje každých 5 s.
+Neúspěšná analýza nezakryje starší použitelnou konfiguraci.
+
+### 7.6 Detail projektu (dashboard)
 
 ```
 ← Moje projekty
@@ -247,6 +255,26 @@ Načítání: tři šedé zástupné karty (skeleton).
 ┌ Jazyk ──────┐┌ Licence ────┐┌ Hvězdy ─────┐┌ Výchozí větev ┐
 │ </> Python  ││ ⚖ MIT       ││ ☆ 20 520    ││ ⑂ master      │
 └─────────────┘└─────────────┘└─────────────┘└───────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ✦ AI analýza [Python]                       Zbývá analýz: 4 z 5 [Analyzovat znovu]│
+│   Analýza je hotová · před 5 minutami · commit ee53314                           │
+└──────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ▷ Spustit lokálně                                      ( macOS a Linux | Windows )│
+│   Projekt poběží v Dockeru na vašem počítači, z commitu ee53314.                 │
+│ (1) Připravte si Docker a Git           (2) Stáhněte a rozbalte balíček          │
+│                                             [Stáhnout balíček]                   │
+│ (3) Spusťte skript                      (4) Otevřete aplikaci                    │
+│     sh start.sh            [Kopírovat]      http://localhost:8000                │
+│                                             sh stop.sh             [Kopírovat]   │
+└──────────────────────────────────────────────────────────────────────────────────┘
+┌ Popis a konfigurace [Upraveno ručně]               [Vrátit verzi od AI] [Upravit]┐
+│ Knihovna pro příkazovou řádku…  ┌ docker-compose.yml │ Dockerfile │ .env.example┐│
+│ (Python) (Click) (Rich)         │ services:                         [Kopírovat] ││
+│ ┌ Upozornění ─────────────────┐ │   api:                                        ││
+│ │ • Repozitář neobsahuje testy│ │     build: …                                  ││
+│ └─────────────────────────────┘ └───────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────────┘
 ┌ Verze kódu   [⑂ master výchozí ▾] [⟳] ┐┌ Struktura      739 souborů, 138 složek ┐
 │ (SR) docs: release notes…             ││ ▸ .github/                             │
 │      Sebastián · před 2 dny  ee53314↗ ││ ▸ docs/                                │
@@ -259,6 +287,40 @@ Načítání: tři šedé zástupné karty (skeleton).
 └───────────────────────────────────────┘└────────────────────────────────────────┘
 Na mobilu vše pod sebou. Výběr větve otevře seznam větví z GitHubu (výběrem se rovnou přepne).
 ```
+
+Panel **AI analýza** vidí jen autor projektu. Jeho stavy:
+
+| Stav | Co uživatel vidí |
+|---|---|
+| projekt bez analýzy | k čemu analýza slouží, tlačítko **Analyzovat** a zbývající počet analýz |
+| čeká / běží | lišta průběhu, zablokované tlačítko; stav se obnovuje každé 2 s, i po novém otevření stránky |
+| hotovo | typ projektu, kdy a ze kterého commitu výsledek vznikl, **Analyzovat znovu** |
+| zastaralá konfigurace | po novém commitu nebo přepnutí větve: který commit AI viděla a na kterém je projekt teď, výzva k nové analýze (sama se nespustí) |
+| chyba | důvod a **Zkusit znovu**; předchozí výsledek zůstává v platnosti |
+| nejde spustit | vysvětlení: AI není na serveru zapnutá, prázdný repozitář, vyčerpaný limit (a od kdy půjde dál) |
+| výpadek spojení | upozornění po třech neúspěšných dotazech, stránka se ptá dál |
+
+Panel **Spustit lokálně** se ukáže, když má projekt soubory ke spuštění:
+
+- Vidí ho každý, kdo vidí projekt. Systém se předvybere podle prohlížeče a mění příkazy v krocích.
+- Před prvním stažením se aplikace zeptá, protože uživatel bude spouštět cizí kód. Souhlas si
+  prohlížeč pamatuje pro každý projekt zvlášť, zrušení dialogu souhlas není.
+- Adresy aplikace počítá server z `docker-compose.yml`, po úpravě konfigurace se hned změní.
+  Projekt bez webové adresy má místo odkazu vysvětlení.
+- Chyba stažení se ukáže přímo pod tlačítkem a stažení jde zopakovat.
+
+Sekce **Popis a konfigurace** se ukáže po první úspěšné analýze:
+
+- Vidí ji každý, kdo vidí projekt. Upozornění a jistotu AI vidí jen autor, ten může i upravovat.
+- Soubory jsou v záložkách, přechází se mezi nimi i šipkami, klávesami Home a End.
+- **Upravit** otevře popis a soubory najednou. Tečka u záložky značí neuloženou změnu (modrá)
+  nebo chybu (červená). Když úprava neprojde bezpečnostní kontrolou, otevře se soubor
+  s chybou a důvod je pod ním.
+- Rozepsaná úprava se neztratí výpadkem ani omylem: před zrušením, odchodem ze stránky
+  a zavřením karty se aplikace zeptá. Změnu uloženou v jiné kartě úprava nepřepíše.
+- Štítek **Pro jinou verzi kódu** označuje konfiguraci, která neodpovídá aktuálnímu commitu.
+- Nová analýza ruční úpravy nepřepíše. Sekce její výsledek nabídne tlačítkem **Použít novější
+  verzi** a úpravy zahodí až po potvrzení.
 
 ### 7.7 Můj účet
 

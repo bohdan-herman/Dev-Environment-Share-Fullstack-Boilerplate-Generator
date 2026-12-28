@@ -1,6 +1,9 @@
 # Průběžná integrace – při každém pushi do dev/main a u pull requestů
 # zkontroluje kód (lint, formát), spustí testy backendu i frontendu
 # a end-to-end testy celé aplikace ve skutečném prohlížeči.
+#
+# AI je v testech vždy falešná (AI_FAKE), takže CI nepotřebuje klíč ke Claude API a nic
+# neplatí. Skutečné spouštění projektů v Dockeru (pytest -m docker) se pouští jen ručně.
 name: CI
 
 on:
@@ -21,6 +24,7 @@ jobs:
   backend:
     name: Backend (lint, migrace, testy)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -77,6 +81,7 @@ jobs:
   frontend:
     name: Frontend (lint, testy, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -111,6 +116,7 @@ jobs:
   e2e:
     name: End-to-end testy (Playwright)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [backend, frontend]
 
     services:
@@ -130,6 +136,7 @@ jobs:
 
     env:
       CI: true
+      AI_FAKE: 'true'
       E2E_DATABASE_URL: postgresql+psycopg://devshare:devshare@localhost:5432/devshare_e2e
 
     steps:

@@ -12,15 +12,20 @@ from app.api import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, register_request_logging
+from app.modules.ai.service import recover_interrupted_analyses
 from app.modules.projects import auto_sync
 
 
 def build_lifespan(settings: Settings):
-    """Při startu spustí plánovač automatické aktualizace, při vypnutí ho zastaví."""
+    """Při startu uklidí přerušené analýzy a spustí plánovač, při vypnutí ho zastaví."""
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task = None
+        if settings.environment != "test":
+            from app.core.database import SessionLocal
+
+            await asyncio.to_thread(recover_interrupted_analyses, SessionLocal)
         if settings.auto_sync_active:
             from app.core.database import engine
 
@@ -41,7 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
+        version="0.2.0",
         debug=settings.debug,
         docs_url=f"{settings.api_prefix}/docs",
         openapi_url=f"{settings.api_prefix}/openapi.json",

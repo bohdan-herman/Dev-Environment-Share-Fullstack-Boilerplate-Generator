@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+
+import { header, logIn, makeUser, registerUser, submitLogin } from './helpers.ts'
 
 /**
  * Hlavní uživatelská cesta výstupu 1:
@@ -7,21 +9,14 @@ import { expect, test, type Page } from '@playwright/test'
  * Backend běží s falešným GitHubem (GITHUB_FAKE=true), takže test nepotřebuje internet.
  */
 
-// Jedineční uživatelé pro každý běh – testy nemusí databázi uklízet.
-const RUN = `${Date.now()}${Math.floor(Math.random() * 1000)}`
-const NEW_USER = { email: `e2e-${RUN}@example.cz`, username: `e2e_${RUN}`, password: 'Heslo123' }
-const USER = { email: `e2e-u-${RUN}@example.cz`, username: `e2e_u_${RUN}`, password: 'Heslo123' }
-const BACKEND_URL = `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? 18010}`
+const NEW_USER = makeUser('e2e')
+const USER = makeUser('e2e_u')
 
 // Uživatel pro testy přihlášení vznikne přímo přes API – testy na sobě nezávisí.
-test.beforeAll(async ({ request }) => {
-  const response = await request.post(`${BACKEND_URL}/api/auth/register`, { data: USER })
-  expect(response.status()).toBe(201)
-})
+test.beforeAll(({ request }) => registerUser(request, USER))
+
 const REPO_URL = 'https://github.com/e2e-test/ukazkovy-projekt'
 const FULL_NAME = 'e2e-test/ukazkovy-projekt'
-
-const header = (page: Page) => page.getByRole('banner', { name: 'Hlavička webu' })
 
 test('hlavní cesta: registrace, přihlášení, přidání, detail a smazání projektu', async ({
   page,
@@ -127,20 +122,14 @@ test('chráněná stránka přesměruje na přihlášení a po něm se vrátí z
   await page.goto('/projects/new')
 
   await expect(page).toHaveURL('/login')
-  await page.getByLabel('E-mail').fill(USER.email)
-  await page.getByLabel('Heslo').fill(USER.password)
-  await page.getByRole('button', { name: 'Přihlásit se' }).click()
+  await submitLogin(page, USER)
 
   await expect(page).toHaveURL('/projects/new')
   await expect(page.getByRole('heading', { name: 'Přidat projekt' })).toBeVisible()
 })
 
 test('neexistující repozitář ukáže srozumitelnou chybu', async ({ page }) => {
-  await page.goto('/login')
-  await page.getByLabel('E-mail').fill(USER.email)
-  await page.getByLabel('Heslo').fill(USER.password)
-  await page.getByRole('button', { name: 'Přihlásit se' }).click()
-  await expect(header(page).getByText(USER.username)).toBeVisible()
+  await logIn(page, USER)
 
   await page.goto('/projects/new')
   await page.getByLabel('Odkaz na repozitář').fill('https://github.com/nikdo/neexistuje')

@@ -53,6 +53,15 @@ describe('ConfirmDialog', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
   })
 
+  it('překryje celou stránku, i když je uvnitř karty', async () => {
+    const { container } = render(<Harness />)
+
+    const dialog = await openDialog()
+
+    expect(container).not.toContainElement(dialog)
+    expect(document.body).toContainElement(dialog)
+  })
+
   it('po otevření je fokus na bezpečné volbě Zrušit', async () => {
     render(<Harness />)
 
@@ -89,6 +98,18 @@ describe('ConfirmDialog', () => {
 
     fireEvent.mouseDown(dialog.parentElement as HTMLElement)
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('překreslení stránky pod dialogem fokus nepřesune', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'Otevřít' }))
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Smazat' })).toHaveFocus()
+
+    rerender(<Harness />)
+
+    expect(screen.getByRole('button', { name: 'Smazat' })).toHaveFocus()
   })
 
   it('Tab zůstává uvnitř dialogu', async () => {

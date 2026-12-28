@@ -56,8 +56,28 @@ def test_fake_repository_works_with_repo_reader() -> None:
         "README.md",
         "requirements.txt",
         "Dockerfile",
+        "app/main.py",
     ]
     assert snapshot.key_files[0]["content"].startswith("# Ukázkový projekt")
+
+
+@pytest.mark.parametrize(
+    ("name", "language", "file"),
+    [
+        ("react-portfolio", "JavaScript", "src/main.jsx"),
+        ("node-chat", "JavaScript", "server.js"),
+        ("fastapi-todo", "Python", "app/main.py"),
+    ],
+)
+def test_fake_project_depends_on_name(name: str, language: str, file: str) -> None:
+    client = FakeGitHubClient()
+    ref = RepoRef(owner="demo", name=name)
+
+    snapshot = read_repository(client, client.get_repository(ref))  # type: ignore[arg-type]
+
+    assert client.get_repository(ref).primary_language == language
+    assert file in {item["path"] for item in snapshot.file_tree}
+    assert snapshot.key_files
 
 
 def test_fake_github_is_forbidden_in_production() -> None:

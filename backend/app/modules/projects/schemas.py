@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
 from app.core.config import get_settings
+from app.modules.ai.schemas import AiSummary
+from app.modules.projects.ai_state import AiState
 from app.modules.projects.url_parser import parse_repo_url
 
 
@@ -70,6 +72,18 @@ class ProjectSummary(BaseModel):
         return f"{self.repo_owner}/{self.repo_name}"
 
 
+class MyProject(ProjectSummary):
+    """Vlastní projekt v seznamu."""
+
+    ai_state: AiState = "none"
+
+    @classmethod
+    def from_project(cls, project: Any, ai_state: AiState) -> "MyProject":
+        summary = cls.model_validate(project)
+        summary.ai_state = ai_state
+        return summary
+
+
 class KeyFileInfo(BaseModel):
     """Klíčový soubor bez obsahu – obsah zpracuje AI na serveru (výstup 2)."""
 
@@ -100,6 +114,8 @@ class ProjectDetail(ProjectSummary):
     file_tree: list[TreeItem]
     key_files: list[KeyFileInfo]
     tree_truncated: bool
+    # Popis a technologie z poslední úspěšné analýzy (None = projekt ještě nemá žádnou).
+    ai_summary: AiSummary | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

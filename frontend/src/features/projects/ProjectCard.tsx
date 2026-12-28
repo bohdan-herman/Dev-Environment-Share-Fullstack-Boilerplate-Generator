@@ -1,10 +1,13 @@
 import { Link } from 'react-router'
 
-import type { ProjectStatus, ProjectSummary } from '../../api/projects'
+import type { AiState, MyProject, ProjectStatus, ProjectSummary } from '../../api/projects'
+import { SparkIcon } from '../../components/icons'
 import { StaggerItem } from '../../components/motion/Reveal'
 import { Badge } from '../../components/ui/Badge'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
+import { Spinner } from '../../components/ui/Spinner'
+import { cn } from '../../lib/cn'
 import { formatNumber, licenseLabel } from './format'
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -31,8 +34,32 @@ export function ProjectMeta({ project }: { project: ProjectSummary }) {
   )
 }
 
+const AI_STATES: Record<AiState, { label: string; className: string }> = {
+  none: { label: 'Bez AI analýzy', className: 'text-fg-subtle' },
+  running: { label: 'AI analýza probíhá…', className: 'text-link' },
+  failed: { label: 'AI analýza se nepovedla', className: 'text-danger' },
+  not_runnable: { label: 'Popis od AI, bez spuštění', className: 'text-fg-muted' },
+  outdated: { label: 'Konfigurace pro jinou verzi kódu', className: 'text-fg-muted' },
+  ready: { label: 'Připraveno ke spuštění', className: 'text-success' },
+}
+
+/** Jak je na tom AI analýza projektu. */
+function AiStateLine({ state }: { state: AiState }) {
+  const { label, className } = AI_STATES[state]
+  return (
+    <p className={cn('flex items-center gap-1.5 text-xs font-medium', className)}>
+      {state === 'running' ? (
+        <Spinner size="sm" decorative />
+      ) : (
+        <SparkIcon className="size-4 shrink-0" />
+      )}
+      {label}
+    </p>
+  )
+}
+
 /** Karta projektu v seznamu – celá je odkazem na detail. Objeví se animací v pořadí seznamu. */
-export function ProjectCard({ project }: { project: ProjectSummary }) {
+export function ProjectCard({ project }: { project: MyProject }) {
   return (
     <StaggerItem as="li">
       <Card
@@ -55,8 +82,9 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
         <p className="text-fg-muted line-clamp-2 text-sm">
           {project.description ?? 'Repozitář nemá popis.'}
         </p>
-        <div className="mt-auto pt-1">
+        <div className="mt-auto flex flex-col gap-3 pt-1">
           <ProjectMeta project={project} />
+          <AiStateLine state={project.ai_state} />
         </div>
       </Card>
     </StaggerItem>

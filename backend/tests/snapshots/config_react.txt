@@ -1,0 +1,29 @@
+=== docker-compose.yml ===
+name: devshare-jan_ukazka
+services:
+  web:
+    build:
+      context: ./repo
+      dockerfile: ../Dockerfile
+    env_file:
+    - path: .env
+      required: false
+    init: true
+    restart: 'no'
+    security_opt:
+    - no-new-privileges:true
+    environment:
+      PORT: '5173'
+    ports:
+    - 127.0.0.1:${HOST_PORT_WEB:-5173}:5173
+
+=== Dockerfile ===
+FROM node:24-alpine
+WORKDIR /app
+COPY . .
+RUN npm ci
+EXPOSE 5173
+CMD npm run dev -- --host 0.0.0.0
+
+=== .env.example ===
+# Nastavení projektu pro místní spuštění.
