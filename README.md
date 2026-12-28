@@ -97,7 +97,7 @@ uv venv --python 3.12
 uv pip install -r pyproject.toml --extra dev
 source .venv/bin/activate
 alembic upgrade head
-python scripts/seed.py          # volitelně: ukázkový uživatel a projekty
+python scripts/seed.py          # volitelně: ukázkový uživatel, projekty a hotové AI analýzy
 uvicorn app.main:app --reload
 ```
 
@@ -224,7 +224,8 @@ přihlášení přes GitHub.
   a vložte ho do `GITHUB_TOKEN` v `.env`.
 - **Ukázkové projekty `demo/*` hlásí chybu automatické aktualizace** – skript `seed.py` je vytváří
   s falešným GitHubem, skutečné repozitáře s těmito názvy neexistují. Je to v pořádku; přidejte
-  vlastní projekt nebo nastavte `AUTO_SYNC_ENABLED=false`.
+  vlastní projekt nebo nastavte `AUTO_SYNC_ENABLED=false`. Ze stejného důvodu jejich balíček
+  ke spuštění nestáhne žádný kód; spuštění si vyzkoušejte na vlastním projektu.
 - **Automatickou aktualizaci chci spustit hned** – `python scripts/auto_sync.py` ve složce
   `backend` provede jedno kolo (jinak běží samo každých pár minut po startu backendu).
 - **Port 8000 nebo 5173 je obsazený** – backend spusťte na jiném portu

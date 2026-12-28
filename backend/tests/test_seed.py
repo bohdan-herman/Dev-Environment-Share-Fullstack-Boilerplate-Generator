@@ -7,10 +7,15 @@ from types import ModuleType
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import BACKEND_DIR
+from app.core.config import BACKEND_DIR, get_settings
+from app.modules.ai.fake import FAKE_MODEL
+from app.modules.ai.models import Analysis
+from app.modules.project_config.models import ProjectConfig
+from app.modules.projects.ai_state import get_ai_states
 from app.modules.projects.models import Project
 from app.modules.users.models import User
 
@@ -31,7 +36,7 @@ def seed_module() -> ModuleType:
 def test_seed_creates_demo_user_and_projects(seed_module: ModuleType, db_session: Session) -> None:
     created = seed_module.seed(db_session)
 
-    assert created == {"users": 1, "projects": 3}
+    assert created == {"users": 1, "projects": 3, "analyses": 2}
     user = db_session.scalars(select(User)).one()
     assert user.email == "demo@example.cz"
     projects = db_session.scalars(select(Project)).all()
@@ -46,8 +51,63 @@ def test_seed_creates_demo_user_and_projects(seed_module: ModuleType, db_session
 def test_seed_can_run_repeatedly(seed_module: ModuleType, db_session: Session) -> None:
     seed_module.seed(db_session)
 
-    assert seed_module.seed(db_session) == {"users": 0, "projects": 0}
+    assert seed_module.seed(db_session) == {"users": 0, "projects": 0, "analyses": 0}
     assert len(db_session.scalars(select(Project)).all()) == 3
+    assert len(db_session.scalars(select(Analysis)).all()) == 2
+
+
+def test_seed_shows_finished_and_missing_analysis(
+    seed_module: ModuleType, db_session: Session
+) -> None:
+    seed_module.seed(db_session)
+
+    projects = {p.repo_name: p for p in db_session.scalars(select(Project))}
+    configs = {c.project_id: c for c in db_session.scalars(select(ProjectConfig))}
+    assert get_ai_states(db_session, list(projects.values())) == {
+        projects["fastapi-todo"].id: "ready",
+        projects["react-portfolio"].id: "ready",
+        projects["node-chat"].id: "none",
+    }
+    # Každý projekt má vlastní technologie, ne třikrát totéž.
+    assert "FastAPI" in configs[projects["fastapi-todo"].id].description
+    assert "React" in configs[projects["react-portfolio"].id].description
+    assert projects["node-chat"].primary_language == "JavaScript"
+
+
+def test_seed_adds_analyses_to_existing_projects(
+    seed_module: ModuleType, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Databáze z výstupu 1 už ukázkové projekty má, jen bez analýz."""
+    with monkeypatch.context() as patch:
+        patch.setattr(seed_module, "ANALYSED_REPOSITORIES", [])
+        assert seed_module.seed(db_session) == {"users": 1, "projects": 3, "analyses": 0}
+
+    assert seed_module.seed(db_session) == {"users": 0, "projects": 0, "analyses": 2}
+
+
+def test_seed_keeps_existing_analysis(seed_module: ModuleType, db_session: Session) -> None:
+    seed_module.seed(db_session)
+    config = db_session.scalars(select(ProjectConfig)).first()
+    assert config is not None
+    config.description = "Můj popis"
+    config.is_edited = True
+    db_session.commit()
+
+    seed_module.seed(db_session)
+
+    db_session.refresh(config)
+    assert config.description == "Můj popis"
+
+
+def test_seed_does_not_use_real_ai(
+    seed_module: ModuleType, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", SecretStr("sk-ant-test"))
+
+    seed_module.seed(db_session)
+
+    assert {a.model for a in db_session.scalars(select(Analysis))} == {FAKE_MODEL}
+    assert get_settings().ai_fake is False
 
 
 def test_demo_user_can_log_in(
