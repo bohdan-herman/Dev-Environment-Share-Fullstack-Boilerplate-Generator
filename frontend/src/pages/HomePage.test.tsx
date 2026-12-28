@@ -44,7 +44,7 @@ describe('úvodní stránka', () => {
     expect(within(main()).queryByRole('link', { name: 'Začít zdarma' })).not.toBeInTheDocument()
   })
 
-  it('popíše tři kroky a označí ty, které se připravují', async () => {
+  it('popíše tři hotové kroky a řekne, co se teprve připravuje', async () => {
     mockFetch({ 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
     renderRoute('/')
 
@@ -53,8 +53,20 @@ describe('úvodní stránka', () => {
     expect(steps).toHaveLength(3)
     expect(steps[0]).toHaveTextContent('Vložte odkaz')
     expect(steps[0]).not.toHaveTextContent('Připravujeme')
-    expect(steps[1]).toHaveTextContent('Připravujeme')
-    expect(steps[2]).toHaveTextContent('Připravujeme')
+    expect(steps[1]).toHaveTextContent('AI připraví konfiguraci')
+    expect(steps[1]).not.toHaveTextContent('Připravujeme')
+    expect(steps[2]).toHaveTextContent('Spusťte u sebe')
+    expect(steps[2]).toHaveTextContent(
+      'PřipravujemeSdílení s ostatními a spuštění přímo v prohlížeči',
+    )
+  })
+
+  it('AI konfiguraci už neoznačuje jako připravovanou', async () => {
+    mockFetch({ 'POST /api/auth/refresh': apiError(401, 'invalid_refresh_token') })
+    renderRoute('/')
+
+    expect(await screen.findByText('docker-compose.yml · .env.example')).toBeInTheDocument()
+    expect(screen.getAllByText(/připravujeme/i)).toHaveLength(1)
   })
 })
 

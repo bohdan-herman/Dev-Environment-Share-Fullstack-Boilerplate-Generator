@@ -275,6 +275,7 @@ stateDiagram-v2
 | `GET /api/projects/{id}/config` | aktuální popis a soubory, jestli jde projekt spustit (`can_run`) a na jakých adresách poběží (`addresses`); vidí je každý, kdo smí vidět projekt |
 | `PUT /api/projects/{id}/config` | ruční úprava autorem, projde bezpečnostní kontrolou |
 | `POST /api/projects/{id}/config/restore` | zahodí úpravy a vrátí verzi z poslední úspěšné analýzy |
+| `GET /api/projects/mine` | seznam vlastních projektů, u každého stav analýzy (`ai_state`) |
 
 **AI vrací údaje, soubory skládá server.** Claude odpovídá podle pevného schématu (typ projektu,
 příkazy, porty, proměnné, služby). `Dockerfile`, `docker-compose.yml` a `.env.example` z nich

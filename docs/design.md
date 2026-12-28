@@ -179,7 +179,7 @@ Mobil: navigace se schová do tlačítka ☰, které otevře menu pod hlavičkou
 │  01 Vložte odkaz               │  ┌ ukázka aktivního kroku ─┐ │  kroky se objevují
 │  (při rolování další kroky)    │  │ (zůstává na místě)      │ │  při rolování
 │  02 AI připraví konfiguraci    │  └─────────────────────────┘ │
-│  03 Spusťte a sdílejte         │                              │
+│  03 Spusťte u sebe             │                              │
 └──────────────────────────────────────────────────────────────┘
 Bloky spojuje čára s uzly, která se při rolování vykresluje (jen široké obrazovky).
 Mobil: vše pod sebou, ukázka každého kroku je přímo pod jeho textem.
@@ -235,10 +235,16 @@ Projekty: 4 z 20  ▰▰▱▱▱▱
 │ fastapi/typer               │ │ octocat/Hello-World         │
 │ Typer, build great CLIs…    │ │ My first repository…        │
 │ [Python] [MIT]   ★ 20 511   │ │ [licence neuvedena] ★ 4 073 │
+│ ✦ Připraveno ke spuštění    │ │ ✦ Bez AI analýzy            │
 └─────────────────────────────┘ └─────────────────────────────┘
 Prázdný stav: ilustrace + „Zatím nemáte žádný projekt“ + [ Přidat první projekt ]
 Načítání: tři šedé zástupné karty (skeleton).
 ```
+
+Spodní řádek karty říká, jak je na tom AI analýza: **Bez AI analýzy**, **AI analýza probíhá…**,
+**AI analýza se nepovedla**, **Popis od AI, bez spuštění**, **Konfigurace pro jinou verzi kódu**
+nebo **Připraveno ke spuštění**. Dokud některá analýza běží, seznam se obnovuje každých 5 s.
+Neúspěšná analýza nezakryje starší použitelnou konfiguraci.
 
 ### 7.6 Detail projektu (dashboard)
 

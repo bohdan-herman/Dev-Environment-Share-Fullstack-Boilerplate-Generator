@@ -1,7 +1,7 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 
-import { listMyProjects } from '../api/projects'
+import { listMyProjects, type MyProject } from '../api/projects'
 import { ArrowRightIcon } from '../components/icons'
 import { Reveal, Stagger } from '../components/motion/Reveal'
 import { Alert } from '../components/ui/Alert'
@@ -13,6 +13,36 @@ import { ProjectCard, ProjectCardSkeletons } from '../features/projects/ProjectC
 import { QuotaMeter } from '../features/projects/QuotaMeter'
 import { useProjectQuota } from '../features/projects/useProjectQuota'
 import { useApiData } from '../hooks/useApiData'
+import { usePolling } from '../hooks/usePolling'
+
+/** Seznam projektů. Dokud některou analýzu AI počítá, stav karet se sám obnovuje. */
+function ProjectList({ loaded }: { loaded: MyProject[] }) {
+  const [projects, setProjects] = useState(loaded)
+  const refresh = useCallback(() => {
+    listMyProjects()
+      .then(setProjects)
+      .catch(() => {
+        // Výpadek sítě nevadí – zkusí se to při dalším tiknutí.
+      })
+  }, [])
+  usePolling(
+    refresh,
+    5_000,
+    projects.some((project) => project.ai_state === 'running'),
+  )
+
+  return (
+    <Stagger
+      as="ul"
+      aria-label="Seznam projektů"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {projects.map((project) => (
+        <ProjectCard key={project.id} project={project} />
+      ))}
+    </Stagger>
+  )
+}
 
 export function MyProjectsPage() {
   const load = useCallback((signal: AbortSignal) => listMyProjects(signal), [])
@@ -60,7 +90,7 @@ export function MyProjectsPage() {
         <EmptyState
           icon="📦"
           title="Zatím nemáte žádný projekt"
-          description="Přidejte první projekt odkazem na veřejný repozitář na GitHubu."
+          description="Vložte odkaz na veřejný repozitář na GitHubu. AI pak připraví jeho popis a konfiguraci, se kterou ho spustíte na svém počítači."
           action={
             <Link to="/projects/new" className={buttonClasses('primary')}>
               Přidat první projekt
@@ -70,17 +100,7 @@ export function MyProjectsPage() {
         />
       )}
 
-      {projects && projects.length > 0 && (
-        <Stagger
-          as="ul"
-          aria-label="Seznam projektů"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {projects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </Stagger>
-      )}
+      {projects && projects.length > 0 && <ProjectList loaded={projects} />}
     </main>
   )
 }

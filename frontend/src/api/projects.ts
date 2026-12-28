@@ -21,6 +21,14 @@ export interface ProjectSummary {
   updated_at: string
 }
 
+/** Stav AI analýzy: `not_runnable` = je jen popis, `outdated` = konfigurace pro jiný commit. */
+export type AiState = 'none' | 'running' | 'failed' | 'not_runnable' | 'outdated' | 'ready'
+
+/** Vlastní projekt v seznamu. */
+export interface MyProject extends ProjectSummary {
+  ai_state: AiState
+}
+
 export interface TreeItem {
   path: string
   type: 'file' | 'dir'
@@ -61,8 +69,8 @@ export function createProject(repoUrl: string): Promise<ProjectDetail> {
   return apiFetch<ProjectDetail>('/api/projects', { method: 'POST', body: { repo_url: repoUrl } })
 }
 
-export function listMyProjects(signal?: AbortSignal): Promise<ProjectSummary[]> {
-  return apiFetch<ProjectSummary[]>('/api/projects/mine', { signal })
+export function listMyProjects(signal?: AbortSignal): Promise<MyProject[]> {
+  return apiFetch<MyProject[]>('/api/projects/mine', { signal })
 }
 
 export function getProject(id: string, signal?: AbortSignal): Promise<ProjectDetail> {

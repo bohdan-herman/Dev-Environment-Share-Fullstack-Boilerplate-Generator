@@ -14,13 +14,14 @@ from app.modules.github_account.dependencies import UserGitHub
 from app.modules.github_account.service import has_github_token
 from app.modules.project_config.service import find_config
 from app.modules.projects import service
+from app.modules.projects.ai_state import get_ai_states, is_outdated
 from app.modules.projects.models import Project
 from app.modules.projects.schemas import (
     BranchOut,
+    MyProject,
     ProjectCreate,
     ProjectDetail,
     ProjectQuotaOut,
-    ProjectSummary,
     ProjectSync,
     ProjectSyncResult,
 )
@@ -33,11 +34,6 @@ Db = Annotated[Session, Depends(get_db)]
 GitHub = UserGitHub
 
 AUTH_RESPONSES: dict[int | str, dict] = {401: {"description": "Uživatel není přihlášen."}}
-
-
-def is_outdated(project: Project, commit_sha: str | None) -> bool:
-    """Patří výsledek analýzy k jinému commitu, než na kterém je projekt teď?"""
-    return project.commit_sha is not None and project.commit_sha != commit_sha
 
 
 def detail(db: Session, project: Project, user: User) -> ProjectDetail:
@@ -88,9 +84,11 @@ def create_project(data: ProjectCreate, user: CurrentUser, db: Db, github: GitHu
 
 
 @router.get("/mine", responses=AUTH_RESPONSES)
-def list_my_projects(user: CurrentUser, db: Db) -> list[ProjectSummary]:
-    """Projekty přihlášeného uživatele, nejnovější první."""
-    return [ProjectSummary.model_validate(p) for p in service.list_user_projects(db, user)]
+def list_my_projects(user: CurrentUser, db: Db) -> list[MyProject]:
+    """Projekty přihlášeného uživatele se stavem AI analýzy, nejnovější první."""
+    projects = service.list_user_projects(db, user)
+    states = get_ai_states(db, projects)
+    return [MyProject.from_project(project, states[project.id]) for project in projects]
 
 
 @router.get("/quota", responses=AUTH_RESPONSES)

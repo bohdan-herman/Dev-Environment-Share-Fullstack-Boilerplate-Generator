@@ -16,8 +16,8 @@ interface Step {
   points: string[]
   icon: ComponentType<SVGProps<SVGSVGElement>>
   visual: ComponentType<StepVisualProps>
-  /** Funkce vznikne v dalším výstupu projektu. */
-  upcoming?: boolean
+  /** Co ke kroku přibude v dalších výstupech projektu. */
+  upcoming?: string
 }
 
 const STEPS: Step[] = [
@@ -30,25 +30,21 @@ const STEPS: Step[] = [
   },
   {
     title: 'AI připraví konfiguraci',
-    text: 'Umělá inteligence z repozitáře vygeneruje popis projektu a návod i konfiguraci ke spuštění.',
+    text: 'Umělá inteligence projde repozitář, popíše, k čemu projekt je, a připraví konfiguraci pro Docker.',
     points: [
-      'Pozná jazyk, závislosti i potřebné služby',
-      'Konfiguraci můžete před zveřejněním upravit',
+      'Pozná jazyk, závislosti i potřebné databáze',
+      'Konfiguraci můžete upravit, každou verzi zkontrolujeme kvůli bezpečnosti',
     ],
     icon: SparkIcon,
     visual: AiVisual,
-    upcoming: true,
   },
   {
-    title: 'Spusťte a sdílejte',
-    text: 'Projekt spustíte lokálně nebo přímo v prohlížeči a ověřené prostředí sdílíte s ostatními.',
-    points: [
-      'Lokálně jedním příkazem, nebo v izolovaném kontejneru',
-      'Ostatní ho hodnotí a komentují ve feedu',
-    ],
+    title: 'Spusťte u sebe',
+    text: 'Stáhnete malý balíček a projekt spustíte v Dockeru na svém počítači jedním příkazem.',
+    points: ['Skript stáhne kód, sestaví ho a ukáže adresu aplikace', 'Pro macOS, Linux i Windows'],
     icon: RocketIcon,
     visual: RunVisual,
-    upcoming: true,
+    upcoming: 'Sdílení s ostatními a spuštění přímo v prohlížeči',
   },
 ]
 
@@ -98,7 +94,6 @@ function StepBlock({ step, index, active, desktop, onActive }: StepBlockProps) {
             <step.icon className="size-6" />
           </span>
           <span className="text-fg-subtle font-mono text-sm">0{index + 1}</span>
-          {step.upcoming && <Badge>Připravujeme</Badge>}
         </div>
         <h3 className="text-2xl font-bold sm:text-3xl">{step.title}</h3>
         <p className="text-fg-muted text-base leading-relaxed sm:text-lg">{step.text}</p>
@@ -111,6 +106,12 @@ function StepBlock({ step, index, active, desktop, onActive }: StepBlockProps) {
               {point}
             </p>
           ))}
+          {step.upcoming && (
+            <p className="text-fg-muted flex flex-wrap items-center gap-2 text-sm">
+              <Badge>Připravujeme</Badge>
+              {step.upcoming}
+            </p>
+          )}
         </div>
       </div>
       {!desktop && <InlineVisual visual={step.visual} />}

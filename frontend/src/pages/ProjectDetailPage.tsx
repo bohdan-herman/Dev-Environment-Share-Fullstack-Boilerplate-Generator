@@ -319,7 +319,7 @@ export function ProjectDetailPage() {
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5">
       <nav className="text-sm">
-        <Link to="/projects" className="text-link hover:underline">
+        <Link to="/projects" className="text-link -my-1 inline-block py-1 hover:underline">
           ← Moje projekty
         </Link>
       </nav>

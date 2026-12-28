@@ -64,7 +64,7 @@ export function NewProjectPage() {
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8 sm:py-12">
         <Reveal as="div" className="text-sm">
           <nav>
-            <Link to="/projects" className="text-link hover:underline">
+            <Link to="/projects" className="text-link -my-1 inline-block py-1 hover:underline">
               ← Moje projekty
             </Link>
           </nav>
@@ -125,6 +125,7 @@ export function NewProjectPage() {
         <Reveal as="ul" delay={0.2} className="text-fg-subtle flex flex-col gap-1 text-sm">
           <li>✓ Podporované jsou veřejné repozitáře na github.com.</li>
           <li>✓ Projekt je zatím rozpracovaný – vidíte ho jen vy.</li>
+          <li>✓ AI analýzu pak spustíte na stránce projektu.</li>
         </Reveal>
       </div>
     </main>

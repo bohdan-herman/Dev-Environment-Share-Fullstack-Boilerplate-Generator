@@ -1,4 +1,4 @@
-import type { ProjectDetail } from '../api/projects'
+import type { AiState, MyProject, ProjectDetail } from '../api/projects'
 import { TEST_USER } from './utils'
 
 /** Testovací projekt – detail tak, jak ho vrací backend. */
@@ -41,4 +41,12 @@ export function makeProject(overrides: Partial<ProjectDetail> = {}): ProjectDeta
     ai_summary: null,
     ...overrides,
   }
+}
+
+/** Vlastní projekt tak, jak ho vrací seznam projektů. */
+export function makeMyProject(
+  ai_state: AiState = 'none',
+  overrides: Partial<ProjectDetail> = {},
+): MyProject {
+  return { ...makeProject(overrides), ai_state }
 }

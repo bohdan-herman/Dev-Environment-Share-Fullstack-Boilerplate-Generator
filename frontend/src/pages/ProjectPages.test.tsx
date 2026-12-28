@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '../api/client'
 import { makeAiStatus } from '../test/ai'
-import { makeProject } from '../test/projects'
+import { makeMyProject, makeProject } from '../test/projects'
 import {
   apiError,
   fetchCall,
@@ -16,6 +16,7 @@ import {
 } from '../test/utils'
 
 const PROJECT = makeProject()
+const MY_PROJECT = makeMyProject('ready')
 const LOGGED_IN = {
   'POST /api/auth/refresh': tokenResponse(),
   '/api/auth/me': { status: 200, body: TEST_USER },
@@ -155,7 +156,7 @@ describe('NewProjectPage', () => {
 
 describe('MyProjectsPage', () => {
   it('zobrazí karty projektů s jazykem, licencí a hvězdami', async () => {
-    const other = makeProject({
+    const other = makeMyProject('none', {
       id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
       full_name: 'octocat/Hello-World',
       description: null,
@@ -163,7 +164,7 @@ describe('MyProjectsPage', () => {
       license_spdx: null,
       stars: 4073,
     })
-    mockApi({ '/api/projects/mine': { status: 200, body: [PROJECT, other] } })
+    mockApi({ '/api/projects/mine': { status: 200, body: [MY_PROJECT, other] } })
 
     renderRoute('/projects')
 
@@ -174,8 +175,41 @@ describe('MyProjectsPage', () => {
     expect(cards[0]).toHaveTextContent('Python')
     expect(cards[0]).toHaveTextContent('MIT')
     expect(cards[0]).toHaveTextContent(/★ 20\s511/)
+    expect(cards[0]).toHaveTextContent('Připraveno ke spuštění')
     expect(cards[1]).toHaveTextContent('licence neuvedena')
+    expect(cards[1]).toHaveTextContent('Bez AI analýzy')
     expect(within(cards[0]).getByRole('link')).toHaveAttribute('href', `/projects/${PROJECT.id}`)
+  })
+
+  it('dokud analýza běží, stav na kartě se sám obnovuje', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const fetchMock = mockApi({
+        '/api/projects/mine': [
+          { status: 200, body: [makeMyProject('running')] },
+          new TypeError('Failed to fetch'),
+          { status: 200, body: [MY_PROJECT] },
+        ],
+      })
+      const loads = () =>
+        fetchMock.mock.calls.filter(([input]) => input.toString() === '/api/projects/mine').length
+      renderRoute('/projects')
+      expect(await screen.findByText('AI analýza probíhá…')).toBeInTheDocument()
+
+      // Výpadek sítě seznam neschová, zkusí se to znovu.
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(loads()).toBe(2)
+      expect(screen.getByText('AI analýza probíhá…')).toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(screen.getByText('Připraveno ke spuštění')).toBeInTheDocument()
+
+      // Hotovo – dál se už server nezatěžuje.
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(loads()).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('bez projektů ukáže prázdný stav s odkazem na přidání', async () => {
@@ -210,7 +244,7 @@ describe('MyProjectsPage', () => {
 
   it('po chybě jde načtení zopakovat', async () => {
     mockApi({
-      '/api/projects/mine': [new TypeError('Failed to fetch'), { status: 200, body: [PROJECT] }],
+      '/api/projects/mine': [new TypeError('Failed to fetch'), { status: 200, body: [MY_PROJECT] }],
     })
     renderRoute('/projects')
 
@@ -520,7 +554,7 @@ describe('limit projektů na účet', () => {
 
   it('seznam ukáže počet projektů z limitu', async () => {
     mockApi({
-      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/mine': { status: 200, body: [MY_PROJECT] },
       '/api/projects/quota': quota(3),
     })
 
@@ -536,7 +570,7 @@ describe('limit projektů na účet', () => {
 
   it('při plném limitu seznam nenabídne přidání', async () => {
     mockApi({
-      '/api/projects/mine': { status: 200, body: [PROJECT] },
+      '/api/projects/mine': { status: 200, body: [MY_PROJECT] },
       '/api/projects/quota': quota(20),
     })
 

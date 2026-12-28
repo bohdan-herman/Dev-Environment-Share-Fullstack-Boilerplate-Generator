@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_fiel
 
 from app.core.config import get_settings
 from app.modules.ai.schemas import AiSummary
+from app.modules.projects.ai_state import AiState
 from app.modules.projects.url_parser import parse_repo_url
 
 
@@ -69,6 +70,18 @@ class ProjectSummary(BaseModel):
     @property
     def full_name(self) -> str:
         return f"{self.repo_owner}/{self.repo_name}"
+
+
+class MyProject(ProjectSummary):
+    """Vlastní projekt v seznamu."""
+
+    ai_state: AiState = "none"
+
+    @classmethod
+    def from_project(cls, project: Any, ai_state: AiState) -> "MyProject":
+        summary = cls.model_validate(project)
+        summary.ai_state = ai_state
+        return summary
 
 
 class KeyFileInfo(BaseModel):

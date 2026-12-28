@@ -1,11 +1,13 @@
 """Testy generování popisu: od přidání projektu přes analýzu až po detail projektu."""
 
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -14,9 +16,12 @@ from app.main import create_app
 from app.modules.ai.fake import FAKE_RESULTS
 from app.modules.ai.router import get_analysis_runner
 from app.modules.github_account.dependencies import get_user_github_client
+from app.modules.project_config.models import ProjectConfig
 from app.modules.projects.github_fake import FakeGitHubClient
+from app.modules.projects.models import Project
 from app.modules.users.models import User
 from tests.test_ai_api import ManualRunner, add_analysis, add_project
+from tests.test_project_config import make_older
 from tests.test_projects_api import auth, make_user
 
 SUMMARY_FIELDS = {
@@ -192,9 +197,62 @@ def test_others_see_only_summary_of_published_project(
     assert analyses.status_code == 403
 
 
-def test_summary_is_not_in_project_list(api: TestClient, runner: ManualRunner, jan: User) -> None:
+# --- stav v seznamu projektů --------------------------------------------------------------
+
+
+def states(api: TestClient, user: User) -> dict[str, str]:
+    items = api.get("/api/projects/mine", headers=auth(user)).json()
+    assert all("ai_summary" not in item for item in items)
+    return {item["repo_name"]: item["ai_state"] for item in items}
+
+
+def test_state_in_list_follows_analysis(api: TestClient, runner: ManualRunner, jan: User) -> None:
+    project_id = create(api, jan)["id"]
+    create(api, jan, "druhy")
+    assert states(api, jan) == {"ukazka": "none", "druhy": "none"}
+
+    api.post(f"/api/projects/{project_id}/analyses", headers=auth(jan))
+    assert states(api, jan) == {"ukazka": "running", "druhy": "none"}
+
+    runner.finish()
+    assert states(api, jan) == {"ukazka": "ready", "druhy": "none"}
+
+    data = {"branch": "vyvoj"}
+    api.post(f"/api/projects/{project_id}/sync", json=data, headers=auth(jan))
+    assert states(api, jan) == {"ukazka": "outdated", "druhy": "none"}
+
+
+def test_failed_state_only_without_config(
+    api: TestClient, runner: ManualRunner, db_session: Session, jan: User
+) -> None:
+    ready = create(api, jan)
+    analyse(api, runner, ready["id"], jan)
+    failed = create(api, jan, "ai-chyba-vypadek")
+    api.post(f"/api/projects/{failed['id']}/analyses", headers=auth(jan))
+    runner.finish()
+    assert states(api, jan) == {"ukazka": "ready", "ai-chyba-vypadek": "failed"}
+
+    # Neúspěch po úspěchu: konfigurace platí dál. Nová analýza po neúspěchu: zase běží.
+    make_older(db_session)
+    add_analysis(db_session, db_session.get(Project, uuid.UUID(ready["id"])), "failed")
+    add_analysis(db_session, db_session.get(Project, uuid.UUID(failed["id"])), "running")
+    assert states(api, jan) == {"ukazka": "ready", "ai-chyba-vypadek": "running"}
+
+
+@pytest.mark.parametrize("change", [{"files": []}, {"commit_sha": None}])
+def test_project_with_description_only(
+    api: TestClient,
+    runner: ManualRunner,
+    db_session: Session,
+    jan: User,
+    change: dict[str, Any],
+) -> None:
     analyse(api, runner, create(api, jan)["id"], jan)
+    db_session.execute(update(ProjectConfig).values(**change))
+    db_session.commit()
 
-    [item] = api.get("/api/projects/mine", headers=auth(jan)).json()
+    assert states(api, jan) == {"ukazka": "not_runnable"}
 
-    assert "ai_summary" not in item
+
+def test_empty_project_list(api: TestClient, jan: User) -> None:
+    assert states(api, jan) == {}
